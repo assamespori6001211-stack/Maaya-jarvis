@@ -257,7 +257,7 @@ class Voice : Service() {
       errorStopped = true
       return
     }
-    if (!speaking && !paused) {
+    if (!speaking && !paused && phase.value != "Listening") {
       phase.value = "Listening"
       if (liveMode && !status.value.startsWith("Suna:")) status.value = "🔴 Live — sun rahi hoon, bolo Boss"
       Ctl.me?.card("Listening... बोलिए")
@@ -295,10 +295,10 @@ class Voice : Service() {
                 }
               }
             }
-            SpeechRecognizer.ERROR_CLIENT -> { errorStreak++; retry(1200) }
+            SpeechRecognizer.ERROR_CLIENT -> { errorStreak++; retry(1800) }
             SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
               errorStreak++
-              show("Error", "Voice server se jawab nahi aaya (error $e). Internet check karo, live apne aap phir chalega.")
+              show("Listening", "🔴 Live — server slow hai, sun rahi hoon...")
               retry(5000)
             }
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
@@ -318,19 +318,18 @@ class Voice : Service() {
               errorStreak++
               val msg = "Network nahi hai, isliye awaaz nahi suni gayi. Internet check karo, live apne aap phir chalega."
               if (errorStreak == 1 && !speaking) say(msg) { retry(5000) }
-              else { show("Error", msg); retry(minOf(15000L, 3000L * errorStreak)) }
+              else { show("Listening", "🔴 Live — network slow hai, sun rahi hoon..."); retry(minOf(15000L, 3000L * errorStreak)) }
             }
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
               // Chuppi hai, error nahi — live me sunte raho
-              if (!speaking && !paused) show("Listening", if (liveMode) "🔴 Live — sun rahi hoon, bolo Boss" else "Sun rahi hoon... bolo Boss")
-              retry(350)
+              retry(900)
             }
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> retry(1000)
-            SpeechRecognizer.ERROR_AUDIO -> { show("Error", "Mic me dikkat hai. Dusra app mic use kar raha ho to use band karke mic dabao."); retry(3000) }
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> retry(1800)
+            SpeechRecognizer.ERROR_AUDIO -> { show("Listening", "🔴 Live — mic phir try kar rahi hoon..."); retry(3000) }
             else -> {
               errorStreak++
               if (errorStreak >= 5) {
-                show("Error", "Voice baar-baar ruk raha hai (error $e). Mic dabakar phir chalu karo, ya Chat me likho.")
+                show("Listening", "🔴 Live — sun rahi hoon, bolo Boss")
                 retry(8000); errorStreak = 0
               } else retry(1200)
             }
@@ -362,8 +361,8 @@ class Voice : Service() {
       req
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
       if (Build.VERSION.SDK_INT >= 34 && s.p.getBoolean("autolang", true)) {
         val langs = arrayListOf("hi-IN", "en-IN", "as-IN", "bho-IN", "mai-IN")
         req.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
