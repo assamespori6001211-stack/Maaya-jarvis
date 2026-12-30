@@ -73,18 +73,40 @@ class MainActivity : ComponentActivity() {
           if (tab == "Voice") Talk(chat, start, stop)
           if (tab == "Chat" || tab == "Voice") Row { listOf("MAYA", "JARVIS").forEach { n -> FilterChip(Voice.persona.value == n, { Voice.persona.value = n; s.p.edit().putString("persona", n).apply() }, { Text(n) }) } }
           if (tab == "Chat") {
-          Text("👑 " + Voice.persona.value, style = MaterialTheme.typography.headlineMedium, color = Color.White)
-          Text("● Online", color = Color(0xFF00E676))
-          Indicator(); ChatBox(s) { chat = s.list() }
-          Button({ ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("सुनना शुरू करें") }
-          OutlinedButton({ stopService(Intent(this@MainActivity, Voice::class.java)) }) { Text("बंद करें") }
-          TextButton({ chat = s.list() }) { Text("Refresh") }
-          Messages(chat)
+          ChatHeader(Voice.persona.value) { tab = "Home" }
+          Indicator(); Messages(chat)
+          Waveform()
+          ChatBox(s) { chat = s.list() }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("🎙️ Bolo") }
+            OutlinedButton({ stopService(Intent(this@MainActivity, Voice::class.java)) }) { Text("Band karo") }
+            TextButton({ chat = s.list() }) { Text("Refresh") }
           }
+          }
+          if (tab == "AppControl") { ScreenTitle("▦", "App Control"); AppControl() }
+          if (tab == "PhoneControl") { ScreenTitle("⚡", "Phone Control", "Voice Command Ready"); PhoneControl(); Waveform() }
           if (tab == "Settings") {
-          Title("⚙️ Settings")
-          AppControl()
-          PhoneControl()
+          ScreenTitle("⚙️", "Settings")
+          Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(Color(0xFF140A2E))) {
+            Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+              Avatar(52.dp); Spacer(Modifier.width(14.dp))
+              Column { Text("Bittu Kumar", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Boss", color = Color(0xFFCFC4FF)) }
+            }
+          }
+          MenuRow("🔑", "Gemini API Manager", "${keys.size}/4 keys") { tab = "Settings" }
+          MenuRow("🤖", "AI Model Selection", model) { tab = "Settings" }
+          MenuRow("🎙️", "MAYA & JARVIS Voices") { tab = "Settings" }
+          MenuRow("🌐", "Language Settings", "Hindi, English, Hinglish...") { tab = "Settings" }
+          MenuRow("➤", "Virtual Mouse Settings", "Arrow Cursor") { tab = "Settings" }
+          MenuRow("🎧", "Background Listening", "Mic dabakar ya Maya/Jarvis bolkar") { start() }
+          MenuRow("▦", "App Control", "YouTube, WhatsApp, Chrome...") { tab = "AppControl" }
+          MenuRow("⚡", "Phone Control", "Screen, Back, Home, Power") { tab = "PhoneControl" }
+          MenuRow("📞", "Call & Message Settings") { tab = "Settings" }
+          MenuRow("🕘", "Chat History & Memory") { tab = "History" }
+          MenuRow("🎨", "Theme & Notifications") { tab = "Settings" }
+          MenuRow("🛡️", "Privacy & Security", "Password/OTP screen par auto tap band") { tab = "Settings" }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
   Section("GEMINI API KEYS") {
@@ -126,21 +148,37 @@ class MainActivity : ComponentActivity() {
           Extras(s, { theme = it }) { chat = s.list() }
           }
           if (tab == "History") {
+          ScreenTitle("🕘", "Chat History")
+          OutlinedTextField(q, { q = it; chat = s.list(it) }, Modifier.fillMaxWidth(),
+            label = { Text("🔍 Search chats...") },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
           ChatList(s) { chat = s.list() }
-          Text("🕘 Chat History", style = MaterialTheme.typography.titleLarge, color = Color.White)
-          OutlinedTextField(q, { q = it; chat = s.list(it) }, label = { Text("Search") })
-          Row {
-            TextButton({ chat = s.list(q) }) { Text("Refresh") }
-            TextButton({ startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-              .putExtra(Intent.EXTRA_TEXT, s.list().joinToString("\n") { "${it.first}: ${it.second}" }), "Export")) }) { Text("Export") }
-            TextButton({ s.clear(); chat = emptyList() }) { Text("Clear all") }
+          s.timed(q).forEach { (role, text, ts) ->
+            Card({ tab = "Chat" }, Modifier.fillMaxWidth(),
+              shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+              colors = CardDefaults.cardColors(Color(0xFF0D0820))) {
+              Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(if (role == "user") "👤" else "💬"); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                  Text(text.take(60), color = Color.White, maxLines = 1)
+                  Text(if (ts > 0) java.text.SimpleDateFormat("dd MMM, hh:mm a").format(java.util.Date(ts)) else role,
+                    color = Color(0xFFCFC4FF), style = MaterialTheme.typography.bodySmall)
+                }
+                Text("›", color = Color(0xFFCFC4FF))
+              }
+            }
           }
-          chat.forEach { Text("${it.first}: ${it.second}") }
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton({ s.clear(); chat = emptyList() }, Modifier.weight(1f)) { Text("🗑️ Clear All") }
+            Button({ startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+              .putExtra(Intent.EXTRA_TEXT, s.list().joinToString("\n") { "${it.first}: ${it.second}" }), "Export")) },
+              Modifier.weight(1f)) { Text("⬇ Export") }
+          }
           }
         }
         if (tab != "Welcome") NavigationBar(containerColor = Color(0xFF0D0820)) {
           listOf("Home" to "🏠", "Chat" to "💬", "History" to "🕘", "Settings" to "⚙️").forEach { (t, i) ->
-            NavigationBarItem(tab == t, { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
+            NavigationBarItem(tab == t || (t == "Settings" && tab in listOf("AppControl", "PhoneControl")), { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
           }
         }
         }

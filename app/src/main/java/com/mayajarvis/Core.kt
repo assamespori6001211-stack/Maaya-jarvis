@@ -11,18 +11,27 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-class Store(c: Context) : SQLiteOpenHelper(c, "chat.db", null, 2) {
+class Store(c: Context) : SQLiteOpenHelper(c, "chat.db", null, 3) {
   val p: SharedPreferences = c.getSharedPreferences("s", 0)
-  override fun onCreate(d: SQLiteDatabase) = d.execSQL("CREATE TABLE m(id INTEGER PRIMARY KEY, role TEXT, t TEXT, chat INTEGER DEFAULT 1)")
-  override fun onUpgrade(d: SQLiteDatabase, a: Int, b: Int) { d.execSQL("ALTER TABLE m ADD COLUMN chat INTEGER DEFAULT 1") }
+  override fun onCreate(d: SQLiteDatabase) = d.execSQL("CREATE TABLE m(id INTEGER PRIMARY KEY, role TEXT, t TEXT, chat INTEGER DEFAULT 1, ts INTEGER DEFAULT 0)")
+  override fun onUpgrade(d: SQLiteDatabase, a: Int, b: Int) {
+    if (a < 2) d.execSQL("ALTER TABLE m ADD COLUMN chat INTEGER DEFAULT 1")
+    if (a < 3) d.execSQL("ALTER TABLE m ADD COLUMN ts INTEGER DEFAULT 0")
+  }
   var chat: Int
     get() = p.getInt("chat", 1)
     set(v) { p.edit().putInt("chat", v).apply() }
-  fun add(role: String, t: String) { if (!p.getBoolean("save", true)) return; writableDatabase.insert("m", null, ContentValues().apply { put("role", role); put("t", enc(t)); put("chat", chat) }) }
+  fun add(role: String, t: String) { if (!p.getBoolean("save", true)) return; writableDatabase.insert("m", null, ContentValues().apply { put("role", role); put("t", enc(t)); put("chat", chat); put("ts", System.currentTimeMillis()) }) }
   fun list(q: String = "", n: Int = 200): List<Pair<String, String>> =
     readableDatabase.rawQuery("SELECT role,t FROM m ${if (q.isEmpty()) "WHERE chat=$chat" else ""} ORDER BY id", null).use {
       val l = mutableListOf<Pair<String, String>>(); while (it.moveToNext()) l.add(it.getString(0) to dec(it.getString(1)))
       l.filter { m -> m.second.contains(q, true) }.takeLast(n)
+    }
+  fun timed(q: String = ""): List<Triple<String, String, Long>> =
+    readableDatabase.rawQuery("SELECT role,t,ts FROM m ORDER BY id DESC", null).use {
+      val l = mutableListOf<Triple<String, String, Long>>()
+      while (it.moveToNext()) l.add(Triple(it.getString(0), dec(it.getString(1)), it.getLong(2)))
+      l.filter { m -> m.second.contains(q, true) }.take(200)
     }
   fun clear() { writableDatabase.delete("m", null, null) }
   private fun key(): SecretKey {
@@ -77,8 +86,8 @@ object Gemini {
   } catch (e: Exception) { emptyList() }
   fun ask(s: Store, who: String, q: String): String {
     val old = q.split(" ").filter { it.length > 3 }.flatMap { s.list(it, 30).distinct() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(15).map { it.key }.joinToString("\n") { "${it.first}: ${it.second}" }.take(3000)
-    val sys = (if (who == "MAYA") "You are MAYA, a friendly, natural female assistant." else "You are JARVIS, a smart, professional male assistant.") +
-      " Reply briefly in the user's language or mix (Hindi, English, Hinglish, Bhojpuri, Thethi, Maithili, Assamese). Plain text. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
+    val sys = (if (who == "MAYA") "Tum MAYA ho, Boss ki dost jaisi smart assistant." else "Tum JARVIS ho, Boss ka dost jaisa smart assistant.") +
+      " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
     fun part(t: String) = JSONArray().put(JSONObject().put("text", t))
     val turns = JSONArray()
     s.list(n = 12).forEach { turns.put(JSONObject().put("role", if (it.first == "user") "user" else "model").put("parts", part(it.second))) }

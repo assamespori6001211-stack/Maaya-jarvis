@@ -114,16 +114,23 @@ fun MicButton(start: () -> Unit) {
 @Composable
 fun Home(chat: List<Pair<String, String>>, go: (String) -> Unit, ask: (String) -> Unit, start: () -> Unit) {
   NeonTitle(go)
-  DuoPhoto(430.dp)
-  Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-    border = BorderStroke(1.dp, Color(0xFF7C4DFF)),
-    colors = CardDefaults.cardColors(Color(0xFF0D0820))) {
-    Column(Modifier.padding(14.dp)) {
-      Text("🎙️  MAYA + JARVIS", fontWeight = FontWeight.Bold, color = Color.White)
-      Text("● Listening...", color = Color(0xFF00E676))
-      Text("Bolo... main sun rahi hoon", color = Color(0xFFCFC4FF))
+  Box {
+    DuoPhoto(430.dp)
+    Card(Modifier.padding(12.dp).fillMaxWidth(0.78f), shape = RoundedCornerShape(20.dp),
+      border = BorderStroke(1.dp, Color(0xFF00E5FF)),
+      colors = CardDefaults.cardColors(Color(0xCC0D0820))) {
+      Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("🎙️"); Spacer(Modifier.width(10.dp))
+        Column {
+          Row { Text("MAYA", color = Color(0xFFFF2D9B), fontWeight = FontWeight.Bold)
+            Text(" + ", color = Color.White); Text("JARVIS", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold) }
+          Text("● Listening...", color = Color(0xFF00E676))
+          Text("Bolo Boss... main sun rahi hoon", color = Color.White)
+        }
+      }
     }
   }
+  Waveform()
   Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { MicButton(start) }
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Tile("💬", "Chat", Modifier.weight(1f)) { go("Chat") }
@@ -174,12 +181,12 @@ fun PhoneControl() {
       Tile("☀️", "Screen On", Modifier.weight(1f)) { status = "Screen on ke liye power button dabao, app band screen khud nahi khol sakta" }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Tile("⬅️", "Back", Modifier.weight(1f)) { status = Ctl.me?.run("back") ?: "Pehle Accessibility chaloo karo" }
-      Tile("🏠", "Home", Modifier.weight(1f)) { status = Ctl.me?.run("home") ?: "Pehle Accessibility chaloo karo" }
+      Tile("🔄", "Restart", Modifier.weight(1f)) { status = Ctl.me?.run("power menu") ?: "Pehle Accessibility chaloo karo" }
+      Tile("⏻", "Power Off", Modifier.weight(1f)) { status = Ctl.me?.run("power menu") ?: "Pehle Accessibility chaloo karo" }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Tile("🔄", "Restart / Power", Modifier.weight(1f)) { status = Ctl.me?.run("power menu") ?: "Pehle Accessibility chaloo karo" }
-      Tile("🎙️", "Voice", Modifier.weight(1f)) { status = "\"Maya\" ya \"Jarvis\" bolo" }
+      Tile("⬅️", "Back", Modifier.weight(1f)) { status = Ctl.me?.run("back") ?: "Pehle Accessibility chaloo karo" }
+      Tile("🏠", "Home", Modifier.weight(1f)) { status = Ctl.me?.run("home") ?: "Pehle Accessibility chaloo karo" }
     }
     Text("Restart/Power Off direct nahi hota, power menu khulega, wahan aap khud chuno.", color = Color(0xFFCFC4FF))
     if (status.isNotEmpty()) Text(status, color = Color(0xFF00E676))
@@ -204,5 +211,40 @@ fun Section(label: String, content: @Composable ColumnScope.() -> Unit) {
   Text(label, Modifier.padding(start = 4.dp, top = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
   Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.secondaryContainer)) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+  }
+}
+
+@Composable
+fun Waveform() {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    listOf(8, 18, 30, 14, 38, 22, 44, 18, 34, 12, 28, 40, 16, 26, 10).forEachIndexed { i, h ->
+      Box(Modifier.width(4.dp).height(h.dp).clip(RoundedCornerShape(50))
+        .background(if (i % 2 == 0) Color(0xFFFF2D9B) else Color(0xFF00E5FF)))
+      Spacer(Modifier.width(5.dp))
+    }
+  }
+}
+
+@Composable
+fun MenuRow(icon: String, label: String, sub: String = "", click: () -> Unit) {
+  Card(click, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+    border = BorderStroke(1.dp, Color(0xFF3A1280)),
+    colors = CardDefaults.cardColors(Color(0xFF0D0820))) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(icon); Spacer(Modifier.width(14.dp))
+      Column(Modifier.weight(1f)) {
+        Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+        if (sub.isNotEmpty()) Text(sub, color = Color(0xFFCFC4FF), style = MaterialTheme.typography.bodySmall)
+      }
+      Text("›", color = Color(0xFFCFC4FF), style = MaterialTheme.typography.titleLarge)
+    }
+  }
+}
+
+@Composable
+fun ScreenTitle(icon: String, label: String, sub: String = "") {
+  Column {
+    Text("$icon $label", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+    if (sub.isNotEmpty()) Text(sub, color = Color(0xFF00E5FF))
   }
 }
