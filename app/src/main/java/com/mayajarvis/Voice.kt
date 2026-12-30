@@ -364,7 +364,7 @@ class Voice : Service() {
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-      if (Build.VERSION.SDK_INT >= 34 && s.p.getBoolean("autolang", false)) {
+      if (Build.VERSION.SDK_INT >= 34 && s.p.getBoolean("autolang", true)) {
         val langs = arrayListOf("hi-IN", "en-IN", "as-IN", "bho-IN", "mai-IN")
         req.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, langs)
@@ -376,6 +376,35 @@ class Voice : Service() {
         show("Error", "Mic chalu nahi hua: ${e.message ?: "error"}. Mic dabakar phir try karo.")
         retry(2000)
       }
+    }
+  }
+
+  /** Boss kis bhasha me bol raha hai, apne aap pehchano — jawab usi bhasha me milega */
+  private fun detectLang(t: String): String {
+    val x = t.lowercase()
+    if (x.any { it in 'ঀ'..'৿' }) return "assamese"
+    val words = x.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }.toSet()
+    fun has(vararg w: String) = w.count { it in words }
+    val bho = has("बा", "बानी", "रउआ", "कइसे", "होई", "करब", "हमरा", "तोहरा", "काहे", "नइखे",
+      "ba", "bani", "raua", "kaise", "hoi", "karab", "hamra", "tohra", "kaahe", "naikhe", "bhojpuri")
+    val mai = has("अहाँ", "छी", "अछि", "हमर", "केहन", "कतेक", "एखन", "ओकर",
+      "ahaan", "chhi", "achhi", "hamar", "kehan", "katek", "ekhan", "maithili")
+    val thethi = has("thethi", "ठेठी")
+    val assam = has("moi", "tumi", "kene", "asomiya", "assamese", "মই", "তুমি")
+    val hing = has("hai", "nahi", "karo", "raha", "rahi", "mera", "kya", "theek", "chalo",
+      "bolo", "abhi", "phir", "chahiye", "haan", "batao", "kholo", "band")
+    val eng = has("the", "is", "are", "please", "open", "what", "how", "tell", "me", "my",
+      "you", "can", "do", "this", "that", "good", "morning", "hello", "thanks")
+    return when {
+      assam >= 2 -> "assamese"
+      bho >= 2 -> "bhojpuri"
+      mai >= 2 -> "maithili"
+      thethi >= 1 -> "thethi"
+      x.any { it in 'ऀ'..'ॿ' } -> "hindi"
+      hing >= 1 && hing >= eng -> "hinglish"
+      eng >= 2 -> "english"
+      hing >= 1 -> "hinglish"
+      else -> s.p.getString("detectedlang", "hinglish") ?: "hinglish"
     }
   }
 
@@ -418,6 +447,7 @@ class Voice : Service() {
     if (c.isEmpty()) return say(if (who == "MAYA") "Haan Boss, bolo" else "Yes Boss, bolo")
     now.value = who
     heardText.value = c
+    s.p.edit().putString("detectedlang", detectLang(c)).apply()
     show("Thinking", "Suna: $c\n🤔 Soch rahi hoon...")
     if (c == "screen on") {
       @Suppress("DEPRECATION") getSystemService(PowerManager::class.java)
