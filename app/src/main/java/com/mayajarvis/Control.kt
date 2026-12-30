@@ -1,0 +1,114 @@
+package com.mayajarvis
+import android.accessibilityservice.*
+import android.content.Intent
+import android.graphics.*
+import android.os.Bundle
+import android.view.*
+import android.view.accessibility.*
+import android.widget.TextView
+
+class Ctl : AccessibilityService() {
+  companion object { var me: Ctl? = null }
+  private var arrow: TextView? = null
+  private var x = 500f; private var y = 1000f
+  private var risky: String? = null
+  private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
+  override fun onServiceConnected() { me = this; show() }
+  override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+  override fun onInterrupt() {}
+  override fun onDestroy() { arrow?.let { wm.removeView(it) }; me = null; super.onDestroy() }
+  fun show() {
+    arrow?.let { wm.removeView(it) }; arrow = null
+    val p = getSharedPreferences("s", 0)
+    if (!p.getBoolean("cursor", true)) return
+    val s = (p.getFloat("size", 32f) * resources.displayMetrics.density).toInt()
+    arrow = TextView(this).apply { text = "➤"; setTextColor(Color.CYAN); setTextSize(0, s * .8f); gravity = Gravity.CENTER; setShadowLayer(6f, 0f, 0f, Color.BLACK) }
+    wm.addView(arrow, lp(s))
+  }
+  private fun lp(s: Int) = WindowManager.LayoutParams(s, s, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+    PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = x.toInt() - s; it.y = y.toInt() - s / 2 }
+  private fun move(dx: Float, dy: Float) {
+    val d = resources.displayMetrics
+    x = (x + dx).coerceIn(1f, d.widthPixels - 1f); y = (y + dy).coerceIn(1f, d.heightPixels - 1f)
+    arrow?.let { wm.updateViewLayout(it, lp(it.layoutParams.width)) }
+  }
+  private fun stroke(ms: Long, dx: Float = 0f, dy: Float = 0f, delay: Long = 0) = GestureDescription.StrokeDescription(
+    Path().apply { moveTo(x, y); if (dx != 0f || dy != 0f) lineTo((x + dx).coerceAtLeast(0f), (y + dy).coerceAtLeast(0f)) }, delay, ms)
+  private fun gesture(vararg s: GestureDescription.StrokeDescription) {
+    dispatchGesture(GestureDescription.Builder().apply { s.forEach { addStroke(it) } }.build(), null, null)
+  }
+  private fun focused() = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+  private fun click(label: String): String {
+    val n = rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.isVisibleToUser } ?: return "$label नहीं मिला"
+    val r = Rect(); n.getBoundsInScreen(r); move(r.exactCenterX() - x, r.exactCenterY() - y); gesture(stroke(60)); return "ठीक है"
+  }
+  private fun drag(dx: Float, dy: Float) {
+    val a = GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 700, true)
+    dispatchGesture(GestureDescription.Builder().addStroke(a).build(), object : GestureResultCallback() {
+      override fun onCompleted(g: GestureDescription?) {
+        val to = Path().apply { moveTo(x, y); lineTo((x + dx).coerceAtLeast(0f), (y + dy).coerceAtLeast(0f)) }
+        gesture(a.continueStroke(to, 0, 600, false)); move(dx, dy)
+      }
+    }, null)
+  }
+  fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
+  /** null means: not a phone command, ask Gemini */
+  fun run(c: String): String? {
+    fun has(vararg w: String) = c in w
+    fun after(vararg w: String) = w.firstOrNull { c.startsWith("$it ") }?.let { c.removePrefix("$it ").trim() }
+    val pending = risky; risky = null
+    if (pending != null && has("yes", "confirm", "हाँ", "हां")) return click(pending)
+    if (pending != null && has("no", "cancel", "नहीं")) return "रद्द किया"
+    val w = resources.displayMetrics.widthPixels / 3f
+    when {
+      has("back", "पीछे") -> performGlobalAction(GLOBAL_ACTION_BACK)
+      has("home", "होम") -> performGlobalAction(GLOBAL_ACTION_HOME)
+      has("power menu", "power off", "restart") -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+      has("screen off", "lock screen") -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+      has("up", "ऊपर") -> move(0f, -w / 2)
+      has("down", "नीचे") -> move(0f, w / 2)
+      has("left", "बाएं") -> move(-w / 2, 0f)
+      has("right", "दाएं") -> move(w / 2, 0f)
+      has("tap", "टैप") -> gesture(stroke(60))
+      has("double tap") -> gesture(stroke(60), stroke(60, delay = 150))
+      has("long press") -> gesture(stroke(800))
+      has("scroll down") -> gesture(stroke(300, dy = -w * 1.5f))
+      has("scroll up") -> gesture(stroke(300, dy = w * 1.5f))
+      has("swipe left") -> gesture(stroke(250, dx = -w * 2))
+      has("swipe right") -> gesture(stroke(250, dx = w * 2))
+      has("drag left") -> drag(-w, 0f)
+      has("drag right") -> drag(w, 0f)
+      has("drag up") -> drag(0f, -w)
+      has("drag down") -> drag(0f, w)
+      has("enter", "search करो") -> { if (android.os.Build.VERSION.SDK_INT >= 30) focused()?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) ?: return "पहले text box चुनें" else return "Android 10 पर search button पर click बोलें" }
+      has("copy") -> focused()?.performAction(AccessibilityNodeInfo.ACTION_COPY) ?: return "पहले text box चुनें"
+      has("paste") -> focused()?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: return "पहले text box चुनें"
+      else -> {
+        after("type", "लिखो")?.let { t ->
+          val n = focused() ?: return "पहले text box पर tap करें"
+          n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) })
+          return "लिख दिया"
+        }
+        after("search", "खोजो")?.let { t ->
+          if (android.os.Build.VERSION.SDK_INT < 30) return "Android 10 पर: click Search, फिर type बोलें"
+          val n = focused() ?: return "पहले search box पर tap करें (click Search)"
+          n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) })
+          n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+          return "खोज रहा हूँ"
+        }
+        after("click", "press")?.let { t ->
+          if (listOf("send", "pay", "delete", "भेज").any { it in t }) { risky = t; return "Screen पर preview देखें। $t दबाऊँ? हाँ या नहीं" }
+          return click(t)
+        }
+        val app = after("open") ?: if (c.endsWith(" खोलो")) c.removeSuffix(" खोलो") else return null
+        val alias = mapOf("यूट्यूब" to "YouTube", "व्हाट्सएप" to "WhatsApp", "वॉट्सऐप" to "WhatsApp", "क्रोम" to "Chrome", "इंस्टाग्राम" to "Instagram", "कैमरा" to "Camera", "सेटिंग" to "Settings")[app] ?: app
+        val found = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+          .firstOrNull { it.loadLabel(packageManager).toString().equals(alias, true) } ?: return "$app नहीं मिला"
+        startActivity(packageManager.getLaunchIntentForPackage(found.activityInfo.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+    }
+    return "ठीक है"
+  }
+}
