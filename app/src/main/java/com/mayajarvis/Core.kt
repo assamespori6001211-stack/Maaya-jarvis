@@ -21,7 +21,7 @@ class Store(c: Context) : SQLiteOpenHelper(c, "chat.db", null, 3) {
   var chat: Int
     get() = p.getInt("chat", 1)
     set(v) { p.edit().putInt("chat", v).apply() }
-  fun add(role: String, t: String) { if (!p.getBoolean("save", true)) return; writableDatabase.insert("m", null, ContentValues().apply { put("role", role); put("t", enc(t)); put("chat", chat); put("ts", System.currentTimeMillis()) }) }
+  fun add(role: String, t: String) { writableDatabase.insert("m", null, ContentValues().apply { put("role", role); put("t", enc(t)); put("chat", chat); put("ts", System.currentTimeMillis()) }) }
   fun list(q: String = "", n: Int = 200): List<Pair<String, String>> =
     readableDatabase.rawQuery("SELECT role,t FROM m ${if (q.isEmpty()) "WHERE chat=$chat" else ""} ORDER BY id", null).use {
       val l = mutableListOf<Pair<String, String>>(); while (it.moveToNext()) l.add(it.getString(0) to dec(it.getString(1)))
@@ -91,8 +91,21 @@ object Gemini {
       " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
     fun part(t: String) = JSONArray().put(JSONObject().put("text", t))
     val turns = JSONArray()
-    s.list(n = 12).forEach { turns.put(JSONObject().put("role", if (it.first == "user") "user" else "model").put("parts", part(it.second))) }
-    turns.put(JSONObject().put("role", "user").put("parts", part(q)))
+    val hist = s.list(n = 12).toMutableList()
+    // Brain.handle user ki baat pehle save karta hai, dobara mat jodo
+    if (hist.lastOrNull()?.let { it.first == "user" && it.second == q } != true) hist.add("user" to q)
+    var lastRole = ""
+    for ((role, text) in hist) {
+      val r = if (role == "user") "user" else "model"
+      if (text.isBlank()) continue
+      if (turns.length() == 0 && r == "model") continue // pehli baat user ki honi chahiye, warna Gemini 400 deta hai
+      if (r == lastRole) { // lagatar ek hi role = Gemini 400, pichhli me jod do
+        val prev = turns.getJSONObject(turns.length() - 1).getJSONArray("parts").getJSONObject(0)
+        prev.put("text", prev.getString("text") + "\n" + text)
+      } else {
+        turns.put(JSONObject().put("role", r).put("parts", part(text))); lastRole = r
+      }
+    }
     val body = JSONObject().put("systemInstruction", JSONObject().put("parts", part(sys))).put("contents", turns).toString()
     if (s.keys.isEmpty() && !s.p.getString("backend", "")!!.startsWith("https://"))
       return "Boss, reply ke liye Gemini API key chahiye. Neeche Settings tab kholo, GEMINI API KEYS me apni key paste karke Add key dabao, phir phir se bolo. Key phone me hi save hogi."
@@ -116,11 +129,13 @@ object Gemini {
         return out.ifBlank { "Boss, Gemini ne khaali reply diya. Phir se bolo." }
       }
       val detail = try { JSONObject(r).optJSONObject("error")?.optString("message")?.take(160) ?: "" } catch (e: Exception) { "" }
-      err = when (code) {
-        429 -> "Boss, Gemini ki free limit abhi poori ho gayi hai. Thodi der baad phir bolo."
-        400, 401, 403 -> "Boss, API key galat ya band lagti hai (error $code). Settings > GEMINI API KEYS me sahi key dalo. $detail"
-        404 -> "Boss, ye model nahi mila (error 404). Settings > MODEL me list laakar dusra model chuno. $detail"
-        else -> "Boss, Gemini error $code aaya. $detail"
+      err = when {
+        code == 429 -> "Boss, Gemini ki free limit abhi poori ho gayi hai. Thodi der baad phir bolo, ya dusri key dalo."
+        code == 401 || code == 403 || (code == 400 && ("API key" in detail || "API_KEY" in r)) ->
+          "Boss, API key galat hai (error $code), isliye reply nahi aaya. aistudio.google.com/apikey par nayi free key banao, Settings > GEMINI API KEYS me purani Delete karke nayi paste karo. $detail"
+        code == 404 -> "Boss, ye model nahi mila (error 404). Settings > AI Model Selection me dusra model chuno. $detail"
+        code == 400 -> "Boss, Gemini ne baat samjhi nahi (error 400). Dusre shabdon me phir bolo. $detail"
+        else -> "Boss, Gemini error $code aaya, reply nahi mila. $detail"
       }
     } catch (e: Exception) { err = "Boss, network error aaya (${e.javaClass.simpleName}). Internet check karke phir bolo." }
     s.p.edit().putString("lastGemini", err.take(160)).apply()
@@ -169,6 +184,7 @@ object Brain {
   }
   /** blocking: call from a background thread */
   fun handle(ctx: Context, s: Store, who: String, c: String): String {
+    s.add("user", c) // pehle dikhe, jawab aane tak Boss ko lage baat gayi hai
     fun local(x: String): String? {
       var r: String? = null; val done = java.util.concurrent.CountDownLatch(1)
       android.os.Handler(ctx.mainLooper).post { try { r = Phone.run(ctx, x) ?: Ctl.me?.run(x) } finally { done.countDown() } }
@@ -189,6 +205,6 @@ object Brain {
       }
       result
     }
-    s.add("user", c); s.add(who, a); return a
+    s.add(who, a); Voice.lastReply.value = a; Voice.status.value = a; return a
   }
 }

@@ -19,9 +19,19 @@ import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
   private val ask = registerForActivityResult(RequestMultiplePermissions()) {
-    if (it[Manifest.permission.RECORD_AUDIO] == true)
+    // Kuch phone (vivo) par result map me key aati hi nahi, isliye asal permission dobara check karo
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
       startForegroundService(Intent(this, Voice::class.java).putExtra("live", true))
-    else Voice.status.value = "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo."
+    else { Voice.phase.value = "Error"; Voice.status.value = "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo." }
+  }
+  private fun startVoice() {
+    // Permission pehle se Allowed hai to dobara mat mango, seedha live chalu karo
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      if (android.os.Build.VERSION.SDK_INT >= 33 &&
+          checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        ask.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+      startForegroundService(Intent(this, Voice::class.java).putExtra("live", true))
+    } else ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
   }
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
@@ -52,8 +62,8 @@ class MainActivity : ComponentActivity() {
         val subScreens = listOf("ApiKeys","Model","Voices","Language","VirtualMouse","Background","AppControl","PhoneControl","CallMessage","HistoryMemory","Theme","Privacy")
         Column(Modifier.safeDrawingPadding()) {
         Column(Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          val start = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
-          val startLive = { tab = "Voice"; ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
+          val start = { startVoice() }
+          val startLive = { tab = "Voice"; startVoice() }
           val stop = { Voice.live.value = false; Voice.phase.value = "Band hai"; Voice.status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."; stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
           BackHandler(tab in subScreens) { tab = "Settings" }

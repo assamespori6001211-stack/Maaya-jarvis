@@ -248,16 +248,25 @@ fun ChatBox(s: Store, reload: () -> Unit) {
   val ctx = LocalContext.current.applicationContext
   var text by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
+  var last by remember { mutableStateOf("") }
   Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
   OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text("Type a message...") },
     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
   Button({
-    val q = text.trim(); text = ""; busy = true
+    val q = text.trim(); text = ""; busy = true; last = "🤔 Soch rahi hoon Boss..."
+    Voice.phase.value = "Thinking"; Voice.status.value = "Suna: $q\n🤔 Soch rahi hoon..."
     if (q.startsWith("maya", true) || q.startsWith("माया")) Voice.persona.value = "MAYA"
     if (q.startsWith("jarvis", true) || q.startsWith("जार्विस")) Voice.persona.value = "JARVIS"
-    thread { Brain.handle(ctx, s, Voice.persona.value, q); Cloud.auto(s); android.os.Handler(ctx.mainLooper).post { busy = false; reload() } }
+    thread {
+      val r = try { Brain.handle(ctx, s, Voice.persona.value, q) }
+        catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
+      try { Cloud.auto(s) } catch (e: Exception) {}
+      android.os.Handler(ctx.mainLooper).post { busy = false; last = r; reload() }
+    }
+    reload()
   }, enabled = !busy && text.isNotBlank(),
     shape = androidx.compose.foundation.shape.CircleShape) { Text(if (busy) "…" else "➤") }
   }
+  if (last.isNotBlank()) Text(last, Modifier.fillMaxWidth().padding(top = 6.dp))
 }

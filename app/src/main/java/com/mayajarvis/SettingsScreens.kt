@@ -57,7 +57,7 @@ fun ApiKeysScreen(s: Store, onKeys: (List<String>) -> Unit) {
     OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("API key paste karo") },
       visualTransformation = PasswordVisualTransformation(), singleLine = true)
     Button({
-      val k = key.trim()
+      val k = key.filter { !it.isWhitespace() }
       if (k.length < 20) status = "Ye key bahut chhoti lagti hai, poori key paste karo"
       else if (k in keys) status = "Ye key pehle se save hai"
       else { save(keys + k, "API key save ho gayi. Ab Key test karo dabao."); key = "" }

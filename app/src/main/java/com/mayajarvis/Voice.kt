@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.*
 import android.speech.*
 import android.speech.tts.*
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -47,6 +49,8 @@ class Voice : Service() {
   private var lastSpoken = ""
   private var afterSpeak: (() -> Unit)? = null
   private var fgStarted = false
+  private var recIndex = 0
+  private var recTried = 0
   private val again = Runnable { listen() }
   private var wake: PowerManager.WakeLock? = null
 
@@ -91,7 +95,9 @@ class Voice : Service() {
     who = s.p.getString("persona", "JARVIS")!!
     getSystemService(NotificationManager::class.java)
       .createNotificationChannel(NotificationChannel("v", "Live Voice", NotificationManager.IMPORTANCE_LOW))
-    startForeground(1, notification())
+    if (Build.VERSION.SDK_INT >= 29)
+      startForeground(1, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    else startForeground(1, notification())
     fgStarted = true
     tts = TextToSpeech(this) { st ->
       ttsReady = st == TextToSpeech.SUCCESS
@@ -137,6 +143,7 @@ class Voice : Service() {
       paused = false
       errorStopped = false
       errorStreak = 0
+      recIndex = 0; recTried = 0
       who = persona.value
       until = Long.MAX_VALUE
       try { if (::tts.isInitialized && tts.isSpeaking) tts.stop() } catch (e: Exception) {}
@@ -214,10 +221,26 @@ class Voice : Service() {
     show("Listening", "🔴 Live — haan Boss, bolo")
   }
 
+  /** Phone par maujood voice sunne wale system, Google wala pehle */
+  private fun recComponents(): List<ComponentName> = try {
+    packageManager.queryIntentServices(Intent("android.speech.RecognitionService"), 0)
+      .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+      .sortedBy { if ("google" in it.packageName) 0 else 1 }
+  } catch (e: Exception) { emptyList() }
+
+  private fun micGranted() =
+    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
   private fun listen() {
     if (!alive || errorStopped || thinking) return
-    if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-      show("Error", "Is phone me voice sunne wala system nahi mila. Chat me likh kar bhejo.")
+    if (!micGranted()) {
+      show("Error", "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo, phir mic dabao.")
+      errorStopped = true
+      return
+    }
+    val comps = recComponents()
+    if (comps.isEmpty() && !SpeechRecognizer.isRecognitionAvailable(this)) {
+      show("Error", "Is phone me voice sunne wala system nahi mila. Google app update karke Voice Typing on karo, ya Chat me likh kar bhejo — chat reply chalega.")
       errorStopped = true
       return
     }
@@ -228,7 +251,9 @@ class Voice : Service() {
       if (fgStarted) try { getSystemService(NotificationManager::class.java).notify(1, notification()) } catch (e: Exception) {}
     }
     try { sr?.destroy() } catch (e: Exception) {}
-    sr = SpeechRecognizer.createSpeechRecognizer(this).apply {
+    val comp = comps.getOrNull(recIndex % maxOf(1, comps.size))
+    sr = (if (comp != null) SpeechRecognizer.createSpeechRecognizer(this, comp)
+          else SpeechRecognizer.createSpeechRecognizer(this)).apply {
       setRecognitionListener(object : RecognitionListener {
         override fun onResults(b: Bundle) {
           errorStreak = 0
@@ -238,8 +263,34 @@ class Voice : Service() {
           if (!alive) return
           when (e) {
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-              errorStopped = true
-              show("Error", "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo, phir mic dabao.")
+              if (!micGranted()) {
+                errorStopped = true
+                show("Error", "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo, phir mic dabao.")
+              } else {
+                // Permission Allowed hai, phir bhi recognizer mana kar raha hai
+                // (vivo par aksar hota hai) — dusra voice system try karo
+                recTried++
+                val total = maxOf(1, recComponents().size)
+                if (recTried < total) {
+                  recIndex++
+                  show("Listening", "Ek voice system ne mana kiya, dusra try kar rahi hoon...")
+                  retry(600)
+                } else {
+                  recTried = 0; recIndex = 0
+                  show("Error", "Mic permission Allowed hai, par phone ka voice sunne wala system mic nahi de raha (error 9). Google app update karo aur Settings me Google Voice Typing on karo. Tab tak Chat me likho, reply milega. Live phir try kar rahi hoon...")
+                  retry(10000)
+                }
+              }
+            }
+            SpeechRecognizer.ERROR_CLIENT -> { errorStreak++; retry(1200) }
+            SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
+              errorStreak++
+              show("Error", "Voice server se jawab nahi aaya (error $e). Internet check karo, live apne aap phir chalega.")
+              retry(5000)
+            }
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+              show("Error", "Ye bhasha voice me nahi chal rahi (error $e). Settings > Language me Hindi chuno.")
+              retry(8000)
             }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
               errorStreak++
