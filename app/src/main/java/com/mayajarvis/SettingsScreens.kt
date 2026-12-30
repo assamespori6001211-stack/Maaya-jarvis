@@ -148,7 +148,9 @@ fun LanguageScreen(s: Store, onLang: (String) -> Unit) {
   var lang by remember { mutableStateOf(s.p.getString("lang", "hi-IN")!!) }
   var reply by remember { mutableStateOf(s.p.getString("replylang", "auto")!!) }
   Section("SUNNE KI BHASHA") {
-    listOf("hi-IN" to "Hindi", "en-IN" to "English", "as-IN" to "Assamese").forEach { (code, label) ->
+    listOf("hi-IN" to "Hindi", "en-IN" to "English", "hinglish" to "Hinglish",
+      "bhojpuri" to "Bhojpuri", "thethi" to "Thethi", "maithili" to "Maithili",
+      "assamese" to "Assamese").forEach { (code, label) ->
       Card({ lang = code; s.p.edit().putString("lang", code).apply(); onLang(code) }, Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(if (lang == code) Color(0xFF3A1280) else Color(0xFF0D0820))) {

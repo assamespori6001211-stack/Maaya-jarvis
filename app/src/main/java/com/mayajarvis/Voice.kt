@@ -216,14 +216,29 @@ class Voice : Service() {
       .sortedBy { if ("google" in it.packageName) 0 else 1 }
   } catch (e: Exception) { emptyList() }
 
-  /** Sunne ki bhasha ka kram: chuni hui, phir Hindi, English, phone ki default ("") */
+  /**
+   * Sunne ki bhasha ka kram: sabhi bhasha voice me chalengi. Phone me wo
+   * bhasha na ho to sabse paas wali apne aap try hogi, error 13 par rukegi nahi.
+   * Hinglish/Thethi ka alag code nahi hota, unke liye Hindi sabse paas hai.
+   */
   private fun langChain(): List<String> {
     val saved = s.p.getString("lang", "hi-IN") ?: "hi-IN"
-    return listOf(saved, "hi-IN", "en-IN", "").distinct()
+    val first = when (saved) {
+      "hinglish", "thethi" -> listOf("hi-IN", "en-IN")
+      "bhojpuri" -> listOf("bho-IN", "hi-IN")
+      "maithili" -> listOf("mai-IN", "hi-IN")
+      "assamese" -> listOf("as-IN", "bn-IN", "hi-IN")
+      "hindi" -> listOf("hi-IN")
+      "english" -> listOf("en-IN")
+      else -> listOf(saved)
+    }
+    return (first + listOf("hi-IN", "en-IN", "")).distinct()
   }
 
   private fun langName(code: String) = when (code) {
-    "hi-IN" -> "Hindi"; "en-IN" -> "English"; "as-IN" -> "Assamese"; "" -> "phone ki bhasha"; else -> code
+    "hi-IN" -> "Hindi"; "en-IN" -> "English"; "as-IN" -> "Assamese"
+    "bho-IN" -> "Bhojpuri"; "mai-IN" -> "Maithili"; "bn-IN" -> "Bangla"
+    "" -> "phone ki bhasha"; else -> code
   }
 
   private fun micGranted() =
@@ -350,7 +365,7 @@ class Voice : Service() {
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
       if (Build.VERSION.SDK_INT >= 34 && s.p.getBoolean("autolang", false)) {
-        val langs = arrayListOf("hi-IN", "en-IN", "as-IN")
+        val langs = arrayListOf("hi-IN", "en-IN", "as-IN", "bho-IN", "mai-IN")
         req.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, langs)
           .putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)

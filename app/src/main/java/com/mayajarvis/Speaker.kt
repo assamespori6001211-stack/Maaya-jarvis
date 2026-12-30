@@ -227,9 +227,12 @@ object Speaker {
     // Settings > Language me reply bhasha chuni ho to wahi awaaz pehle try karo;
     // Roman Hinglish/Bhojpuri/Thethi/Maithili Hindi awaaz me sabse saaf bolti hai
     val replyLang = app?.let { Store(it).p.getString("replylang", "auto") } ?: "auto"
+    // Sabhi bhasha voice me: us bhasha ki awaaz pehle, na mile to sabse paas wali
     val tries = when {
-      assamese || replyLang == "assamese" -> listOf("as-IN", "hi-IN", "en-IN", "en-US")
-      devanagari || hinglish || replyLang in listOf("hinglish", "hindi", "bhojpuri", "thethi", "maithili") ->
+      assamese || replyLang == "assamese" -> listOf("as-IN", "bn-IN", "hi-IN", "en-IN", "en-US")
+      replyLang == "bhojpuri" -> listOf("bho-IN", "hi-IN", "hi", "en-IN", "en-US")
+      replyLang == "maithili" -> listOf("mai-IN", "hi-IN", "hi", "en-IN", "en-US")
+      devanagari || hinglish || replyLang in listOf("hinglish", "hindi", "thethi") ->
         listOf("hi-IN", "hi", "en-IN", "en-US")
       else -> listOf("en-IN", "en-US", "hi-IN")
     }
