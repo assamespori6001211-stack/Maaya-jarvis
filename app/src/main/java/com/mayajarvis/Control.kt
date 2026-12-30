@@ -89,10 +89,9 @@ class Ctl : AccessibilityService() {
     panel = TextView(this).apply {
       this.text = text; setTextColor(Color.WHITE); textSize = 14f; maxLines = 3; setPadding(36, 24, 36, 24)
       background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE60D0B1F.toInt()); cornerRadius = 44f; setStroke(3, 0xFF9B5CFF.toInt()) }
-      setOnClickListener { startActivity(Intent(this@Ctl, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     wm.addView(panel, WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .6f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
-      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = 24; it.y = 24 })
+      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = 24; it.y = 24 })
   }
 
   private fun sensitiveScreen(): Boolean {

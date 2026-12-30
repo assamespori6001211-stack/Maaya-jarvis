@@ -39,6 +39,31 @@ object Phone {
       ?.use { while (it.moveToNext()) if (norm(it.getString(0)) == norm(name)) return it.getString(0) to it.getString(1) }
     return null
   }
+  /** Bina Accessibility ke app kholo. Na mile to saaf batao */
+  fun openApp(c: Context, app: String): String {
+    val alias = mapOf("youtube" to "com.google.android.youtube", "whatsapp" to "com.whatsapp",
+      "chrome" to "com.android.chrome", "instagram" to "com.instagram.android",
+      "play store" to "com.android.vending", "facebook" to "com.facebook.katana",
+      "यूट्यूब" to "com.google.android.youtube", "व्हाट्सएप" to "com.whatsapp",
+      "क्रोम" to "com.android.chrome", "इंस्टाग्राम" to "com.instagram.android")
+    alias[app.lowercase()]?.let { pkg ->
+      c.packageManager.getLaunchIntentForPackage(pkg)?.let {
+        c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "Boss, $app khul raha hai" }
+    }
+    if (app in listOf("camera", "कैमरा")) return try {
+      c.startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Boss, Camera khul raha hai"
+    } catch (e: Exception) { "Boss, Camera nahi khula" }
+    if (app in listOf("gallery", "गैलरी")) return try {
+      c.startActivity(Intent(Intent.ACTION_VIEW).setType("image/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Boss, Gallery khul rahi hai"
+    } catch (e: Exception) { "Boss, Gallery nahi khuli" }
+    val found = c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+      .firstOrNull { it.loadLabel(c.packageManager).toString().equals(app, true) }
+      ?: c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        .firstOrNull { it.loadLabel(c.packageManager).toString().contains(app, true) }
+    if (found == null) return "Boss, $app naam ka app is phone me nahi mila"
+    c.startActivity(c.packageManager.getLaunchIntentForPackage(found.activityInfo.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return "Boss, ${found.loadLabel(c.packageManager)} khul raha hai"
+  }
   fun run(c: Context, q: String): String? = try { handle(c, q) } catch (e: Exception) { "यह काम नहीं हो पाया" }
   private fun handle(c: Context, q: String): String? {
     val act = pending; pending = null
@@ -87,22 +112,20 @@ class Boot : BroadcastReceiver() {
 }
 
 @Composable
-fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
+fun ThemeNotifSection(s: Store, theme: (String) -> Unit) {
   val ctx = LocalContext.current
-  val perms = rememberLauncherForActivityResult(RequestMultiplePermissions()) {}
-  var tick by remember { mutableIntStateOf(0) }
-  var name by remember { mutableStateOf("") }
-  var pass by remember { mutableStateOf("") }
-  var status by remember { mutableStateOf("") }
-  Section("PERMISSIONS और THEME") {
-  Button({ perms.launch(arrayOf(P.READ_CONTACTS, P.CALL_PHONE, P.SEND_SMS, P.ANSWER_PHONE_CALLS)) }) { Text("Call और SMS permissions") }
-  Row { listOf("system", "dark", "light").forEach { t -> TextButton({ s.p.edit().putString("theme", t).apply(); theme(t) }) { Text(t) } } }
+  Section("THEME और NOTIFICATIONS") {
+  var cur by remember { mutableStateOf(s.p.getString("theme", "dark")!!) }
+  Text("Abhi theme: $cur")
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("system" to "System", "dark" to "Dark Neon", "light" to "Light").forEach { (t, label) -> FilterChip(cur == t, { cur = t; s.p.edit().putString("theme", t).apply(); theme(t) }, { Text(label) }) } }
   OutlinedButton({ ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) { Text("Notification settings") }
   }
-  Section("ASSISTANT VOICE") {
-  }
-  Section("SYSTEM") {
-  OutlinedButton({ ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) { Text("Notification settings") }
+}
+
+@Composable
+fun VoicePickSection(s: Store) {
+  val ctx = LocalContext.current
+  Section("PHONE KI AWAAZ CHUNO") {
   val tts = remember { android.speech.tts.TextToSpeech(ctx) {} }
   DisposableEffect(Unit) { onDispose { tts.shutdown() } }
   listOf("MAYA", "JARVIS").forEach { n ->
@@ -118,6 +141,14 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   }
   Text(if (Ctl.me != null) "Accessibility: चालू" else "Accessibility: बंद")
   }
+}
+
+@Composable
+fun AccountSyncSection(s: Store, reload: () -> Unit) {
+  val ctx = LocalContext.current
+  var tick by remember { mutableIntStateOf(0) }
+  var pass by remember { mutableStateOf("") }
+  var status by remember { mutableStateOf("") }
   Section("ACCOUNT और SYNC") {
   listOf("fbKey" to "Firebase Web API key", "fbProject" to "Project ID", "email" to "Email", "backend" to "Backend https URL (optional)", "token" to "Backend token", "cc" to "WhatsApp country code (खाली न छोड़ें, India: 91)").forEach { (k, label) ->
     var v by remember { mutableStateOf(s.p.getString(k, if (k == "cc") "91" else "")!!) }
@@ -130,12 +161,28 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   TextButton({ thread { val x = Cloud.signUp(s, pass); android.os.Handler(ctx.mainLooper).post { status = x } } }) { Text("नया account बनाएँ") }
   Text(status)
   }
+}
+
+@Composable
+fun PrefToggles(s: Store, items: List<Pair<String, String>>) {
+  items.forEach { (k, label) ->
+    var on by remember(k) { mutableStateOf(s.p.getBoolean(k, k in listOf("card", "save", "calls", "msgs", "aicontrol"))) }
+    Row { Text(label, Modifier.weight(1f)); Switch(on, { on = it; s.p.edit().putBoolean(k, it).apply() }) }
+  }
+}
+
+@Composable
+fun PrivacyTogglesSection(s: Store) {
   Section("PRIVACY और BEHAVIOUR") {
   listOf("card" to "Floating status card", "autosync" to "Live sync (password डालने के बाद)", "calls" to "Voice calls की अनुमति", "msgs" to "SMS/WhatsApp की अनुमति", "aicontrol" to "Gemini से phone control", "secure" to "Screenshot रोकें (app दोबारा खोलें)", "autolang" to "Auto language (Android 14+)", "bargein" to "बीच में टोकना (headphone बेहतर)", "save" to "Chat history save करें", "noise" to "Noise reduction (Android 13+)").forEach { (k, label) ->
     var on by remember { mutableStateOf(s.p.getBoolean(k, k in listOf("card", "save", "calls", "msgs", "aicontrol"))) }
     Row { Text(label, Modifier.weight(1f)); Switch(on, { on = it; s.p.edit().putBoolean(k, it).apply() }) }
   }
   }
+}
+
+@Composable
+fun SpeedArrowSection(s: Store) {
   Section("SPEED और ARROW POSITION") {
   var rate by remember { mutableFloatStateOf(s.p.getFloat("rate", 1f)) }
   Text("बोलने की speed")
@@ -146,7 +193,22 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   Slider(cx, { cx = it; Ctl.me?.place(cx, cy) })
   Slider(cy, { cy = it; Ctl.me?.place(cx, cy) })
   }
+}
+
+@Composable
+fun ResetSettingsButton(s: Store, theme: (String) -> Unit) {
+  val ctx = LocalContext.current
   OutlinedButton({ val e = s.p.edit(); listOf("model", "lang", "theme", "size", "cursor", "pitchMAYA", "pitchJARVIS", "backend", "token", "rate", "autosync", "autolang", "bargein", "save", "noise").forEach { e.remove(it) }; e.apply(); theme("system"); Ctl.me?.show(); (ctx as Activity).recreate() }) { Text("Reset settings") }
+}
+
+@Composable
+fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
+  ThemeNotifSection(s, theme)
+  VoicePickSection(s)
+  AccountSyncSection(s, reload)
+  PrivacyTogglesSection(s)
+  SpeedArrowSection(s)
+  ResetSettingsButton(s, theme)
 }
 
 @Composable

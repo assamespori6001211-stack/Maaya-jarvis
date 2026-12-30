@@ -23,7 +23,9 @@ fun scheme(who: String, dark: Boolean): ColorScheme {
   val p = if (who == "MAYA") Color(0xFFD96BFF) else Color(0xFF8B7CFF)
   return if (dark) darkColorScheme(primary = p, onPrimary = Color.White, background = Color(0xFF05030D), surface = Color(0xFF0A0618),
     onSurface = Color(0xFFEDE7F6), primaryContainer = Color(0xFF24104A), secondaryContainer = Color(0xFF140A2E), secondary = Color(0xFF00E5FF), tertiary = Color(0xFFFF2D9B))
-  else lightColorScheme(primary = Color(0xFF6A1B9A))
+  else lightColorScheme(primary = Color(0xFF6A1B9A), onPrimary = Color.White, background = Color(0xFFF3EFFF),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1B1030), primaryContainer = Color(0xFFE7DBFF),
+    secondaryContainer = Color(0xFFDFF6FF), secondary = Color(0xFF007B8F), tertiary = Color(0xFFC2187A))
 }
 
 @Composable

@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -29,7 +30,7 @@ class MainActivity : ComponentActivity() {
     if (s.p.getBoolean("secure", false)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     setContent {
       var theme by remember { mutableStateOf(s.p.getString("theme", "dark")!!) }
-      MaterialTheme(scheme(Voice.persona.value, theme == "dark" || theme == "system" && isSystemInDarkTheme())) { Surface(Modifier.fillMaxSize(), color = Color(0xFF05030D)) {
+      MaterialTheme(scheme(Voice.persona.value, theme == "dark" || theme == "system" && isSystemInDarkTheme())) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         var keys by remember { mutableStateOf(s.keys) }
         var key by remember { mutableStateOf("") }
         var model by remember { mutableStateOf(s.model) }
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
           val start = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
           val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
+          val subScreens = listOf("ApiKeys","Model","Voices","Language","VirtualMouse","Background","AppControl","PhoneControl","CallMessage","HistoryMemory","Theme","Privacy")
+          BackHandler(tab in subScreens) { tab = "Settings" }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
           if (tab == "Home" || tab == "Chat") {
             Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 Text(Voice.status.value, color = Color.White)
                 if (keys.isEmpty()) {
                   Text("⚠️ API key nahi dali hai, isliye Maya reply nahi degi.", color = Color(0xFFFFD54F))
-                  Button({ tab = "Settings" }) { Text("Settings me API key dalo") }
+                  Button({ tab = "ApiKeys" }) { Text("Settings me API key dalo") }
                 }
               }
             }
@@ -83,10 +86,20 @@ class MainActivity : ComponentActivity() {
             TextButton({ chat = s.list() }) { Text("Refresh") }
           }
           }
-          if (tab == "AppControl") { ScreenTitle("▦", "App Control"); AppControl() }
-          if (tab == "PhoneControl") { ScreenTitle("⚡", "Phone Control", "Voice Command Ready"); PhoneControl(); Waveform() }
+          if (tab == "AppControl") { BackTitle("▦", "App Control", "App kholo") { tab = "Settings" }; AppControl() }
+          if (tab == "PhoneControl") { BackTitle("⚡", "Phone Control", "Voice Command Ready") { tab = "Settings" }; PhoneControl(); Waveform() }
+          if (tab == "ApiKeys") { BackTitle("🔑", "Gemini API Manager", "${keys.size}/4 keys") { tab = "Settings" }; ApiKeysScreen(s) { keys = it } }
+          if (tab == "Model") { BackTitle("🤖", "AI Model Selection", model) { tab = "Settings" }; ModelScreen(s) { model = it } }
+          if (tab == "Voices") { BackTitle("🎙️", "MAYA & JARVIS Voices") { tab = "Settings" }; VoicesScreen(s) }
+          if (tab == "Language") { BackTitle("🌐", "Language Settings", lang) { tab = "Settings" }; LanguageScreen(s) { lang = it } }
+          if (tab == "VirtualMouse") { BackTitle("➤", "Virtual Mouse Settings", "Arrow Cursor") { tab = "Settings" }; VirtualMouseScreen(s) }
+          if (tab == "Background") { BackTitle("🎧", "Background Listening") { tab = "Settings" }; BackgroundScreen(s, start, stop) }
+          if (tab == "CallMessage") { BackTitle("📞", "Call & Message Settings") { tab = "Settings" }; CallMessageScreen(s) }
+          if (tab == "HistoryMemory") { BackTitle("🕘", "Chat History & Memory") { tab = "Settings" }; HistoryMemoryScreen(s, { tab = "History" }) { chat = s.list() } }
+          if (tab == "Theme") { BackTitle("🎨", "Theme & Notifications") { tab = "Settings" }; ThemeScreen(s) { theme = it } }
+          if (tab == "Privacy") { BackTitle("🛡️", "Privacy & Security") { tab = "Settings" }; PrivacyScreen(s, { theme = it }) { chat = s.list() } }
           if (tab == "Settings") {
-          ScreenTitle("⚙️", "Settings")
+          ScreenTitle("⚙️", "Settings", "Kisi bhi item ko dabao, uski screen khulegi")
           Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(Color(0xFF140A2E))) {
             Row(Modifier.padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -95,59 +108,18 @@ class MainActivity : ComponentActivity() {
                 Text("Boss", color = Color(0xFFCFC4FF)) }
             }
           }
-          MenuRow("🔑", "Gemini API Manager", "${keys.size}/4 keys") { tab = "Settings" }
-          MenuRow("🤖", "AI Model Selection", model) { tab = "Settings" }
-          MenuRow("🎙️", "MAYA & JARVIS Voices") { tab = "Settings" }
-          MenuRow("🌐", "Language Settings", "Hindi, English, Hinglish...") { tab = "Settings" }
-          MenuRow("➤", "Virtual Mouse Settings", "Arrow Cursor") { tab = "Settings" }
-          MenuRow("🎧", "Background Listening", "Mic dabakar ya Maya/Jarvis bolkar") { start() }
+          MenuRow("🔑", "Gemini API Manager", "${keys.size}/4 keys") { tab = "ApiKeys" }
+          MenuRow("🤖", "AI Model Selection", model) { tab = "Model" }
+          MenuRow("🎙️", "MAYA & JARVIS Voices", Voice.persona.value) { tab = "Voices" }
+          MenuRow("🌐", "Language Settings", lang) { tab = "Language" }
+          MenuRow("➤", "Virtual Mouse Settings", "Arrow Cursor") { tab = "VirtualMouse" }
+          MenuRow("🎧", "Background Listening", "Mic dabakar ya Maya/Jarvis bolkar") { tab = "Background" }
           MenuRow("▦", "App Control", "YouTube, WhatsApp, Chrome...") { tab = "AppControl" }
           MenuRow("⚡", "Phone Control", "Screen, Back, Home, Power") { tab = "PhoneControl" }
-          MenuRow("📞", "Call & Message Settings") { tab = "Settings" }
-          MenuRow("🕘", "Chat History & Memory") { tab = "History" }
-          MenuRow("🎨", "Theme & Notifications") { tab = "Settings" }
-          MenuRow("🛡️", "Privacy & Security", "Password/OTP screen par auto tap band") { tab = "Settings" }
-          OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
-          OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
-          OutlinedButton({ startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }) { Text("Overlay permission (arrow cursor ke liye)") }
-          OutlinedButton({ startActivity(DeviceCtl.enableIntent(this@MainActivity)) }) { Text(if (DeviceCtl.active(this@MainActivity)) "Device Admin: chaloo hai (screen off)" else "Device Admin chaloo karo (screen off ke liye)") }
-  Section("GEMINI API KEYS") {
-          Text("Reply ke liye yahi key chahiye. Key yahan paste karke Add key dabao, key sirf is phone me save hogi.")
-          Text("Free key lene ke liye browser me aistudio.google.com/apikey kholo, Create API key dabao, key copy karke yahan paste karo.")
-          Text("Gemini API Keys (${keys.size}/4)")
-          keys.forEachIndexed { i, k -> Row {
-            Text("••••${k.takeLast(4)}", Modifier.weight(1f))
-            TextButton({ key = k; keys = keys.filterIndexed { j, _ -> j != i }; s.keys = keys }) { Text("Edit") }
-            TextButton({ keys = keys.filterIndexed { j, _ -> j != i }; s.keys = keys }) { Text("Delete") }
-          } }
-          OutlinedTextField(key, { key = it }, label = { Text("API key") }, visualTransformation = PasswordVisualTransformation())
-          Button({ keys = keys + key.trim(); s.keys = keys; key = ""; Voice.status.value = "API key save ho gayi. Ab mic dabakar bolo." }, enabled = key.isNotBlank() && keys.size < 4) { Text("Add key") }
-          var keyTest by remember { mutableStateOf("") }
-          OutlinedButton({
-            keyTest = "Key test ho rahi hai..."
-            thread { val r = Gemini.ask(s, "MAYA", "Sirf itna bolo: key chal rahi hai"); runOnUiThread { keyTest = r } }
-          }, enabled = keys.isNotEmpty()) { Text("Key test karo") }
-          if (keyTest.isNotEmpty()) Text(keyTest)
-  }
-  Section("MODEL") {
-          Text("Model: $model")
-          TextButton({ thread { val m = Gemini.models(s); runOnUiThread { models = m } } }) { Text("Models की list लाएँ") }
-          models.forEach { m -> TextButton({ model = m; s.model = m; models = emptyList() }) { Text(m) } }
-  }
-  Section("VOICE और LANGUAGE") {
-          Text("Voice language: $lang")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("hi-IN", "en-IN", "as-IN").forEach { l -> FilterChip(lang == l, { lang = l; s.p.edit().putString("lang", l).apply() }, { Text(l) }) } }
-          listOf("MAYA" to 1.25f, "JARVIS" to 0.75f).forEach { (n, d) ->
-            var v by remember { mutableFloatStateOf(s.p.getFloat("pitch$n", d)) }
-            Text("$n voice pitch")
-            Slider(v, { v = it; s.p.edit().putFloat("pitch$n", it).apply() }, valueRange = 0.5f..1.5f)
-          }
-  }
-  Section("ARROW CURSOR") {
-          Row { Text("Arrow cursor", Modifier.weight(1f)); Switch(cursor, { cursor = it; s.p.edit().putBoolean("cursor", it).apply(); Ctl.me?.show() }) }
-          Slider(size, { size = it; s.p.edit().putFloat("size", it).apply() }, valueRange = 20f..64f, onValueChangeFinished = { Ctl.me?.show() })
-  }
-          Extras(s, { theme = it }) { chat = s.list() }
+          MenuRow("📞", "Call & Message Settings") { tab = "CallMessage" }
+          MenuRow("🕘", "Chat History & Memory") { tab = "HistoryMemory" }
+          MenuRow("🎨", "Theme & Notifications", theme) { tab = "Theme" }
+          MenuRow("🛡️", "Privacy & Security", "Password/OTP screen par auto tap band") { tab = "Privacy" }
           }
           if (tab == "History") {
           ScreenTitle("🕘", "Chat History")
@@ -180,7 +152,7 @@ class MainActivity : ComponentActivity() {
         }
         if (tab != "Welcome") NavigationBar(containerColor = Color(0xFF0D0820)) {
           listOf("Home" to "🏠", "Chat" to "💬", "History" to "🕘", "Settings" to "⚙️").forEach { (t, i) ->
-            NavigationBarItem(tab == t || (t == "Settings" && tab in listOf("AppControl", "PhoneControl")), { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
+            NavigationBarItem(tab == t || (t == "Settings" && tab in subScreens), { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
           }
         }
         }

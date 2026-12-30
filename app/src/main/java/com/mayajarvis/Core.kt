@@ -87,6 +87,7 @@ object Gemini {
   fun ask(s: Store, who: String, q: String): String {
     val old = q.split(" ").filter { it.length > 3 }.flatMap { s.list(it, 30).distinct() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(15).map { it.key }.joinToString("\n") { "${it.first}: ${it.second}" }.take(3000)
     val sys = (if (who == "MAYA") "Tum MAYA ho, Boss ki dost jaisi smart assistant." else "Tum JARVIS ho, Boss ka dost jaisa smart assistant.") +
+      (when (s.p.getString("replylang", "auto")) { "hinglish" -> " Reply hamesha Roman Hinglish me do."; "hindi" -> " Reply hamesha Hindi me do."; "english" -> " Reply hamesha English me do."; "bhojpuri" -> " Reply hamesha Bhojpuri me do."; else -> "" }) +
       " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
     fun part(t: String) = JSONArray().put(JSONObject().put("text", t))
     val turns = JSONArray()
@@ -151,6 +152,19 @@ object Brain {
     for ((r, rep) in map) if (r.matches(c)) return r.replace(c, rep)
     return c
   }
+  /** Bina AI aur bina Accessibility ke chalne wale basic command. null = ye basic command nahi hai */
+  fun basic(ctx: Context, cmd: String): String? {
+    val app = when {
+      cmd.startsWith("open ") -> cmd.removePrefix("open ").trim()
+      cmd.endsWith(" kholo") -> cmd.removeSuffix(" kholo").trim()
+      else -> null
+    }
+    if (app != null) return Phone.openApp(ctx, app)
+    val phoneCmds = listOf("back", "home", "recents", "scroll up", "scroll down", "screenshot", "screen off", "power menu", "autoclick start", "autoclick band", "tap", "long press", "double tap")
+    if (cmd in phoneCmds || cmd.startsWith("click ") || cmd.startsWith("search ") || cmd.startsWith("type "))
+      return "Boss, iske liye Accessibility chaloo karna hoga: Settings > Privacy & Security > Accessibility. Bina uske main dusre app me tap nahi kar sakti."
+    return null
+  }
   /** blocking: call from a background thread */
   fun handle(ctx: Context, s: Store, who: String, c: String): String {
     fun local(x: String): String? {
@@ -158,7 +172,8 @@ object Brain {
       android.os.Handler(ctx.mainLooper).post { try { r = Phone.run(ctx, x) ?: Ctl.me?.run(x) } finally { done.countDown() } }
       done.await(10, java.util.concurrent.TimeUnit.SECONDS); return r
     }
-    var a = try { local(normalize(c)) ?: Gemini.ask(s, who, c) }
+    val cmd = normalize(c)
+    var a = try { local(cmd) ?: basic(ctx, cmd) ?: Gemini.ask(s, who, c) }
       catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
     if (a.trim().startsWith("CMD:")) a = if (!s.p.getBoolean("aicontrol", true)) "Gemini phone control Settings में बंद है" else {
       val ok = Regex("^(back|home|scroll up|scroll down|(open|click|search|type|call|sms|whatsapp) .+)$")
