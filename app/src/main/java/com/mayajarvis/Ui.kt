@@ -188,6 +188,14 @@ fun PhoneControl() {
       Tile("⬅️", "Back", Modifier.weight(1f)) { status = Ctl.me?.run("back") ?: "Pehle Accessibility chaloo karo" }
       Tile("🏠", "Home", Modifier.weight(1f)) { status = Ctl.me?.run("home") ?: "Pehle Accessibility chaloo karo" }
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Tile("👆", "Autoclick Chalu", Modifier.weight(1f)) { status = Ctl.me?.autoclick(true) ?: "Pehle Accessibility chaloo karo" }
+      Tile("✋", "Autoclick Band", Modifier.weight(1f)) { status = Ctl.me?.autoclick(false) ?: "Pehle Accessibility chaloo karo" }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Tile("🗂️", "Recent Apps", Modifier.weight(1f)) { status = Ctl.me?.run("recents") ?: "Pehle Accessibility chaloo karo" }
+      Tile("📸", "Screenshot", Modifier.weight(1f)) { status = Ctl.me?.run("screenshot") ?: "Pehle Accessibility chaloo karo" }
+    }
     Text("Restart/Power Off direct nahi hota, power menu khulega, wahan aap khud chuno.", color = Color(0xFFCFC4FF))
     if (status.isNotEmpty()) Text(status, color = Color(0xFF00E676))
   }

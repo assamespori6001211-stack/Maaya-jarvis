@@ -126,6 +126,31 @@ object Gemini {
 }
 
 object Brain {
+  /** Roman Hindi voice command ko Ctl/Phone ke command me badlo */
+  fun normalize(raw: String): String {
+    var c = raw.lowercase().trim().trim('.', '!', '?')
+    c = c.replace(Regex("^(maya|jarvis)[ ,]+"), "")
+    val map = listOf(
+      Regex("^(.+?) (kholo|khol do|open karo|chalao)$") to "open $1",
+      Regex("^(.+?) search karo$") to "search $1",
+      Regex("^search karo (.+)$") to "search $1",
+      Regex("^(neeche|niche) scroll karo$") to "scroll down",
+      Regex("^(upar|oopar) scroll karo$") to "scroll up",
+      Regex("^back (jao|karo)$") to "back",
+      Regex("^home (jao|karo)$") to "home",
+      Regex("^recent (apps )?(kholo|dikhao)$") to "recents",
+      Regex("^(.+?) (par )?tap karo$") to "click $1",
+      Regex("^(.+?) click karo$") to "click $1",
+      Regex("^likho (.+)$") to "type $1",
+      Regex("^(.+?) likho$") to "type $1",
+      Regex("^screen (band|off) karo$") to "screen off",
+      Regex("^screenshot (lo|le lo)$") to "screenshot",
+      Regex("^autoclick (chalu|start) karo$") to "autoclick start",
+      Regex("^autoclick (band|stop) karo$") to "autoclick band"
+    )
+    for ((r, rep) in map) if (r.matches(c)) return r.replace(c, rep)
+    return c
+  }
   /** blocking: call from a background thread */
   fun handle(ctx: Context, s: Store, who: String, c: String): String {
     fun local(x: String): String? {
@@ -133,7 +158,7 @@ object Brain {
       android.os.Handler(ctx.mainLooper).post { try { r = Phone.run(ctx, x) ?: Ctl.me?.run(x) } finally { done.countDown() } }
       done.await(10, java.util.concurrent.TimeUnit.SECONDS); return r
     }
-    var a = try { local(c.lowercase().trim()) ?: Gemini.ask(s, who, c) }
+    var a = try { local(normalize(c)) ?: Gemini.ask(s, who, c) }
       catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
     if (a.trim().startsWith("CMD:")) a = if (!s.p.getBoolean("aicontrol", true)) "Gemini phone control Settings में बंद है" else {
       val ok = Regex("^(back|home|scroll up|scroll down|(open|click|search|type|call|sms|whatsapp) .+)$")

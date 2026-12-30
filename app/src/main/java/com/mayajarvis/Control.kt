@@ -13,6 +13,22 @@ class Ctl : AccessibilityService() {
   private var panel: TextView? = null
   private var x = 500f; private var y = 1000f
   private var risky: String? = null
+  private val ah = android.os.Handler(android.os.Looper.getMainLooper())
+  private var autoOn = false
+  private val autoRun = object : Runnable {
+    override fun run() {
+      if (!autoOn) return
+      if (sensitiveScreen()) { autoOn = false; card("Password/OTP/payment screen hai, autoclick band kar diya"); return }
+      gesture(stroke(60))
+      ah.postDelayed(this, getSharedPreferences("s", 0).getInt("automs", 1000).toLong().coerceIn(200, 10000))
+    }
+  }
+  fun autoclick(on: Boolean): String {
+    if (on && sensitiveScreen()) return "Ye password/OTP/PIN/payment wali screen hai, autoclick nahi chalega."
+    autoOn = on; ah.removeCallbacks(autoRun)
+    if (on) ah.post(autoRun)
+    return if (on) "Autoclick chalu, arrow wali jagah tap hoga. Band karne ko bolo: autoclick band" else "Autoclick band"
+  }
   private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
   override fun onServiceConnected() { me = this; show() }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
@@ -123,9 +139,14 @@ class Ctl : AccessibilityService() {
     val pending = risky; risky = null
     if (pending != null && has("yes", "confirm", "हाँ", "हां")) return click(pending)
     if (pending != null && has("no", "cancel", "नहीं")) return "रद्द किया"
-    if (!has("back", "पीछे", "home", "होम") && sensitiveScreen()) return "Ye password/OTP/PIN/payment wali screen hai, yahan main auto tap/type nahi karunga. Aap khud karo."
+    if (!has("back", "पीछे", "home", "होम", "recent", "recents", "autoclick band", "autoclick stop") && sensitiveScreen()) return "Ye password/OTP/PIN/payment wali screen hai, yahan main auto tap/type nahi karunga. Aap khud karo."
     val w = resources.displayMetrics.widthPixels / 3f
     when {
+      has("autoclick start", "autoclick chalu", "auto click start") -> return autoclick(true)
+      has("autoclick band", "autoclick stop", "auto click band") -> return autoclick(false)
+      has("recent", "recents", "recent apps") -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+      has("notifications", "notification kholo") -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+      has("quick settings") -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
       has("back", "पीछे") -> performGlobalAction(GLOBAL_ACTION_BACK)
       has("home", "होम") -> performGlobalAction(GLOBAL_ACTION_HOME)
       has("power menu", "power off", "restart") -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
@@ -163,7 +184,7 @@ class Ctl : AccessibilityService() {
           return "खोज रहा हूँ"
         }
         after("click", "press")?.let { t ->
-          if (listOf("send", "pay", "delete", "भेज").any { it in t }) { risky = t; return "Screen पर preview देखें। $t दबाऊँ? हाँ या नहीं" }
+          if (listOf("send", "pay", "delete", "भेज", "uninstall", "remove").any { it in t }) { risky = t; return "Screen पर preview देखें। $t दबाऊँ? हाँ या नहीं" }
           return click(t)
         }
         val app = after("open") ?: if (c.endsWith(" खोलो")) c.removeSuffix(" खोलो") else return null
