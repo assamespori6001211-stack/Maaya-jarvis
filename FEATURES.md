@@ -1,13 +1,69 @@
-# Feature status (कोई भी अभी build या फोन पर test नहीं हुआ)
-Code जोड़ा गया: auto backup, account signup, auto language (Android 14+, फोन पर निर्भर), बीच में टोकना (नाम/stop बोलकर), speech speed, arrow position, enter, history on/off।
-## Android सीमाएँ और विकल्प
-- Power off/restart: power menu खुलता है, बटन खुद या "click" command से दबाएँ।
-- Boot के बाद mic अपने-आप शुरू नहीं: notification पर tap करें।
-- Power off फोन नहीं सुनता।
-- Noise reduction: Android 13+ पर Settings switch; recognizer का support ज़रूरी। पहचान रुके तो switch बंद करें।
-- Screen off listening: फोन/battery settings पर निर्भर; app को battery optimization से बाहर रखें।
-- Male/female आवाज़: सिर्फ़ pitch से अलग; असली आवाज़ TTS engine पर निर्भर।
-- Lock screen खोलना (PIN) app नहीं कर सकता।
+# MAYA + JARVIS — Feature status
 
-v0.6: Chat/History/Settings tabs, typing box, Gemini से phone command (एक बार में एक), encrypted chat text, battery settings.
-v0.8: live sync (app खुली हो या जवाब के बाद, हर 30s), अलग MAYA/JARVIS layout, नई settings, 3 steps तक phone control।
+Non-root app hai. Sirf official Android API use hoti hai: AccessibilityService,
+Device Admin (screen off), overlay cursor, foreground service (mic), TTS,
+SpeechRecognizer, PackageManager. Koi root, lock bypass ya panel nahi.
+
+## Kya kaam karega
+- **Home:** cyberpunk neon UI, MAYA/JARVIS duo photo, bada mic, waveform,
+  status card, Home/Chat/History/Settings. Floating arrow cursor sirf ➤.
+  Upar wala Listening card aur cursor **touch-through** hain — neeche ke
+  button ka touch nahi rokte.
+- **Settings:** har item dabane par uski asal screen khulti hai —
+  Gemini API Manager, AI Model Selection, Voices, Language, Virtual Mouse,
+  Background Listening, App Control, Phone Control, Call & Message,
+  Chat History & Memory, Theme & Notifications, Privacy & Security.
+  Har setting save hoti hai, fake button nahi.
+- **Gemini brain:** 4 key tak add/edit/delete, pehli key default
+  ("Default" dabakar badlo), ek key ki limit/error par dusri key apne aap
+  chalti hai. Model list se ya naam likh kar chunna, save hota hai.
+  Key Android Keystore se encrypt hokar phone me save hoti hai.
+  Aakhri Gemini haal (OK / error / quota) API screen par dikhta hai.
+- **Bina key ke bhi:** "YouTube kholo", "WhatsApp kholo", Camera, Gallery
+  jaise basic command bina AI aur bina Accessibility ke chalte hain.
+  Back/Home/tap/scroll ke liye Accessibility chahiye — na ho to app
+  saaf bolti hai, chup nahi rehti.
+- **Bhasha:** Hindi, English, Hinglish, Bhojpuri, Thethi, Maithili,
+  Assamese — jis me bologe usi me jawab (Auto), ya Settings se fix karo.
+  Jawab short, 1–3 line, Boss bolkar, dost jaisa.
+- **Voice:** "Maya" bolne par Maya (female pitch, friendly), "Jarvis"
+  bolne par Jarvis (male pitch, professional). Mic dabakar bina naam
+  bole bhi baat hoti hai. Background listening foreground service +
+  notification ke saath, "stop listening / chup raho / resume listening".
+  Barge-in: bolte samay naam ya "stop" bolne par rukti hai.
+- **Arrow cursor:** move, tap, double tap, long press, scroll, swipe,
+  drag, type, copy/paste, back/home/recents, size, position, show/hide,
+  autoclicker interval ke saath.
+- **App control:** YouTube/WhatsApp/Chrome/Instagram/Play Store/Facebook/
+  Camera/Gallery Open button aur voice command se.
+- **Call/Message:** contact se call/SMS/WhatsApp, pehle preview aur
+  "haan ya nahi" confirmation, bina permission ke kuch nahi bhejti.
+- **Phone control:** Screen Off (Device Admin/Accessibility), Screen On
+  ki koshish, Back, Home, Recent, Screenshot, Autoclicker.
+- **History/Memory:** save, search, rename, delete, clear, export,
+  purani chat se jawab me madad. Chat text encrypt hokar save hota hai.
+- **Firebase rasta:** Auth (email/password) + Firestore backup/restore
+  REST se, `firestore.rules` me sirf apna data. Project Boss ke Google
+  account se banana hoga, Web API key + Project ID app me dalna hoga.
+  Abhi koi project connect nahi hai — jhootha connect nahi dikhaya gaya.
+  FCM/Storage ke liye Firebase project ke baad google-services setup
+  lagega, abhi code me dawa nahi hai.
+- **Backend (optional):** `backend/server.js` code repo me hai, secret
+  hardcode nahi hai, token Settings se jata hai.
+
+## Android ki rok (saaf baat)
+- Restart / Power Off direct nahi hota — power menu khulta hai,
+  wahan Boss khud chunta hai.
+- Band screen / lock PIN app nahi khol sakta.
+- Password/OTP/PIN/UPI/payment/uninstall wali screen par auto tap,
+  type, autoclick aur screenshot band rehta hai.
+- Boot ke baad mic apne aap shuru nahi hota — notification tap karo.
+- Asli female/male awaaz phone ke TTS engine par nirbhar hai,
+  pitch se alag ki gayi hai.
+- Screen-off listening battery settings par nirbhar hai — app ko
+  battery optimization se bahar rakho.
+
+## Build
+- Debug APK: GitHub Actions > APK workflow > Artifacts > "apk".
+- Release signed APK ke liye Boss ka apna keystore lagega.
+  Bina uske signed release ka dawa nahi hai.

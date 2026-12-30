@@ -176,11 +176,16 @@ fun AppControl() {
 
 @Composable
 fun PhoneControl() {
+  val ctx = LocalContext.current
   var status by remember { mutableStateOf("") }
   Section("PHONE CONTROL — Voice Command Ready") {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Tile("🌙", "Screen Off", Modifier.weight(1f)) { status = Ctl.me?.run("screen off") ?: "Pehle Accessibility chaloo karo" }
-      Tile("☀️", "Screen On", Modifier.weight(1f)) { status = "Screen on ke liye power button dabao, app band screen khud nahi khol sakta" }
+      Tile("☀️", "Screen On", Modifier.weight(1f)) { status = try {
+        @Suppress("DEPRECATION") ctx.getSystemService(android.os.PowerManager::class.java)
+          .newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "mj:on").acquire(5000)
+        "Screen on karne ki koshish ki. Lock PIN app nahi khol sakta."
+      } catch (e: Exception) { "Screen on ke liye power button dabao" } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Tile("🔄", "Restart", Modifier.weight(1f)) { status = Ctl.me?.run("power menu") ?: "Pehle Accessibility chaloo karo" }

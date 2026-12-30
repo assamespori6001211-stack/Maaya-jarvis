@@ -87,7 +87,7 @@ object Gemini {
   fun ask(s: Store, who: String, q: String): String {
     val old = q.split(" ").filter { it.length > 3 }.flatMap { s.list(it, 30).distinct() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(15).map { it.key }.joinToString("\n") { "${it.first}: ${it.second}" }.take(3000)
     val sys = (if (who == "MAYA") "Tum MAYA ho, Boss ki dost jaisi smart assistant." else "Tum JARVIS ho, Boss ka dost jaisa smart assistant.") +
-      (when (s.p.getString("replylang", "auto")) { "hinglish" -> " Reply hamesha Roman Hinglish me do."; "hindi" -> " Reply hamesha Hindi me do."; "english" -> " Reply hamesha English me do."; "bhojpuri" -> " Reply hamesha Bhojpuri me do."; else -> "" }) +
+      (when (s.p.getString("replylang", "auto")) { "hinglish" -> " Reply hamesha Roman Hinglish me do."; "hindi" -> " Reply hamesha Hindi me do."; "english" -> " Reply hamesha English me do."; "bhojpuri" -> " Reply hamesha Bhojpuri me do."; "thethi" -> " Reply hamesha Thethi me do."; "maithili" -> " Reply hamesha Maithili me do."; "assamese" -> " Reply hamesha Assamese me do."; else -> "" }) +
       " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
     fun part(t: String) = JSONArray().put(JSONObject().put("text", t))
     val turns = JSONArray()
@@ -112,6 +112,7 @@ object Gemini {
         val a = cand.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
           ?: return "Boss, Gemini reply adhoora aaya. Phir se bolo."
         val out = (0 until a.length()).joinToString("") { a.getJSONObject(it).optString("text") }
+        s.p.edit().putString("lastGemini", "OK " + java.text.SimpleDateFormat("dd MMM hh:mm a").format(java.util.Date())).apply()
         return out.ifBlank { "Boss, Gemini ne khaali reply diya. Phir se bolo." }
       }
       val detail = try { JSONObject(r).optJSONObject("error")?.optString("message")?.take(160) ?: "" } catch (e: Exception) { "" }
@@ -122,6 +123,7 @@ object Gemini {
         else -> "Boss, Gemini error $code aaya. $detail"
       }
     } catch (e: Exception) { err = "Boss, network error aaya (${e.javaClass.simpleName}). Internet check karke phir bolo." }
+    s.p.edit().putString("lastGemini", err.take(160)).apply()
     return err
   }
 }

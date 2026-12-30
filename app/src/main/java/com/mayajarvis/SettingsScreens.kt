@@ -49,7 +49,8 @@ fun ApiKeysScreen(s: Store, onKeys: (List<String>) -> Unit) {
     Text("Wahan Create API key dabao, key copy karke yahan paste karo.")
     if (keys.isEmpty()) Text("⚠️ Abhi koi key nahi hai, isliye Maya AI reply nahi degi. Basic command (app kholo, back, home) bina key ke chalenge.", color = Color(0xFFFFD54F))
     keys.forEachIndexed { i, k -> Row(verticalAlignment = Alignment.CenterVertically) {
-      Text("••••${k.takeLast(4)}", Modifier.weight(1f))
+      Text((if (i == 0) "⭐ Default ••••" else "••••") + k.takeLast(4), Modifier.weight(1f))
+      if (i > 0) TextButton({ save(listOf(k) + keys.filterIndexed { j, _ -> j != i }, "Default key badal gayi") }) { Text("Default") }
       TextButton({ key = k; save(keys.filterIndexed { j, _ -> j != i }, "Key edit ke liye neeche aa gayi, badal kar Add key dabao") }) { Text("Edit") }
       TextButton({ save(keys.filterIndexed { j, _ -> j != i }, "Key delete ho gayi") }) { Text("Delete") }
     } }
@@ -66,6 +67,8 @@ fun ApiKeysScreen(s: Store, onKeys: (List<String>) -> Unit) {
       thread { val r = Gemini.ask(s, "MAYA", "Sirf itna bolo: key chal rahi hai")
         android.os.Handler(ctx.mainLooper).post { status = r } }
     }, enabled = keys.isNotEmpty()) { Text("Key test karo") }
+    s.p.getString("lastGemini", "")?.takeIf { it.isNotEmpty() }?.let { Text("Aakhri Gemini haal: $it") }
+    Text("Pehli key default hai. Ek key ki limit khatm ho to dusri key apne aap chalegi (4 key tak).")
     SavedNote(status)
   }
 }
@@ -159,7 +162,7 @@ fun LanguageScreen(s: Store, onLang: (String) -> Unit) {
   }
   Section("REPLY KI BHASHA") {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      listOf("auto" to "Auto", "hinglish" to "Hinglish", "hindi" to "Hindi", "english" to "English", "bhojpuri" to "Bhojpuri").forEach { (code, label) ->
+      listOf("auto" to "Auto", "hinglish" to "Hinglish", "hindi" to "Hindi", "english" to "English", "bhojpuri" to "Bhojpuri", "thethi" to "Thethi", "maithili" to "Maithili", "assamese" to "Assamese").forEach { (code, label) ->
         FilterChip(reply == code, { reply = code; s.p.edit().putString("replylang", code).apply() }, { Text(label) })
       }
     }

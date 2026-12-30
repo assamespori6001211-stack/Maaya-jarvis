@@ -49,12 +49,12 @@ class MainActivity : ComponentActivity() {
             if (++n % 15 == 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Cloud.auto(s) }
           }
         }
+        val subScreens = listOf("ApiKeys","Model","Voices","Language","VirtualMouse","Background","AppControl","PhoneControl","CallMessage","HistoryMemory","Theme","Privacy")
         Column(Modifier.safeDrawingPadding()) {
         Column(Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           val start = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
           val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
-          val subScreens = listOf("ApiKeys","Model","Voices","Language","VirtualMouse","Background","AppControl","PhoneControl","CallMessage","HistoryMemory","Theme","Privacy")
           BackHandler(tab in subScreens) { tab = "Settings" }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
           if (tab == "Home" || tab == "Chat") {
