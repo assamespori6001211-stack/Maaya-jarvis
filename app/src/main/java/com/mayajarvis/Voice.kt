@@ -47,6 +47,7 @@ class Voice : Service() {
   private var fgStarted = false
   private var recIndex = 0
   private var recTried = 0
+  private var langIndex = 0
   private val again = Runnable { listen() }
   private var wake: PowerManager.WakeLock? = null
 
@@ -130,7 +131,7 @@ class Voice : Service() {
       paused = false
       errorStopped = false
       errorStreak = 0
-      recIndex = 0; recTried = 0
+      recIndex = 0; recTried = 0; langIndex = 0
       who = persona.value
       until = Long.MAX_VALUE
       Speaker.stop()
@@ -215,6 +216,16 @@ class Voice : Service() {
       .sortedBy { if ("google" in it.packageName) 0 else 1 }
   } catch (e: Exception) { emptyList() }
 
+  /** Sunne ki bhasha ka kram: chuni hui, phir Hindi, English, phone ki default ("") */
+  private fun langChain(): List<String> {
+    val saved = s.p.getString("lang", "hi-IN") ?: "hi-IN"
+    return listOf(saved, "hi-IN", "en-IN", "").distinct()
+  }
+
+  private fun langName(code: String) = when (code) {
+    "hi-IN" -> "Hindi"; "en-IN" -> "English"; "as-IN" -> "Assamese"; "" -> "phone ki bhasha"; else -> code
+  }
+
   private fun micGranted() =
     checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -276,8 +287,17 @@ class Voice : Service() {
               retry(5000)
             }
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
-              show("Error", "Ye bhasha voice me nahi chal rahi (error $e). Settings > Language me Hindi chuno.")
-              retry(8000)
+              // Bhasha na chale to Boss ko Settings nahi bhejna — apne aap
+              // Hindi, phir English, phir phone ki default bhasha try karo
+              langIndex++
+              if (langIndex < langChain().size) {
+                show("Listening", "Ye bhasha nahi chali, ${langName(langChain()[langIndex])} me sun rahi hoon...")
+                retry(500)
+              } else {
+                langIndex = 0
+                show("Error", "Voice bhasha nahi chali (error $e). Google app me Voice Typing check karo, live apne aap phir try karega. Chat reply chalega.")
+                retry(8000)
+              }
             }
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
               errorStreak++
@@ -319,9 +339,12 @@ class Voice : Service() {
         }
         override fun onEvent(t: Int, b: Bundle?) {}
       })
+      val lang = langChain()[langIndex.coerceIn(0, langChain().lastIndex)]
       val req = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, s.p.getString("lang", "hi-IN"))
+      if (lang.isNotEmpty()) req.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+      req
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)

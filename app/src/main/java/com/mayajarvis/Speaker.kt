@@ -162,7 +162,9 @@ object Speaker {
       retried = true
       val t = tts
       if (t != null) {
-        try { t.language = Locale.US } catch (e: Exception) {}
+        try { t.language = Locale.forLanguageTag("hi-IN") } catch (e: Exception) {
+          try { t.language = Locale.US } catch (e2: Exception) {}
+        }
         val id = "mj${++counter}"; lastId = id
         val params = Bundle().apply {
           putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
@@ -212,16 +214,23 @@ object Speaker {
 
   private val hinglishWords = setOf("boss", "hai", "hain", "nahi", "karo", "kar", "raha", "rahi",
     "hoon", "aap", "tum", "mein", "mera", "meri", "kya", "theek", "chalo", "bolo", "sun",
-    "abhi", "phir", "bhi", "aur", "ye", "wo", "kuch", "hoga", "milega", "chahiye")
+    "abhi", "phir", "bhi", "aur", "ye", "wo", "kuch", "hoga", "milega", "chahiye",
+    "haan", "suno", "batao", "sunao", "samajh", "gaya", "gayi", "hua", "hui", "diya",
+    "liya", "karna", "hona", "wala", "wali", "liye", "se", "ko", "ka", "ki", "ke",
+    "par", "mat", "ruk", "ruko", "dekho", "kholo", "band", "chalu", "aaj", "kal")
 
   private fun pickLanguageAndVoice(t: TextToSpeech, text: String, who: String) {
     val devanagari = text.any { it in 'ऀ'..'ॿ' }
     val assamese = text.any { it in 'ঀ'..'৿' }
     val words = text.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
-    val hinglish = words.count { it in hinglishWords } >= 2
+    val hinglish = words.count { it in hinglishWords } >= 1
+    // Settings > Language me reply bhasha chuni ho to wahi awaaz pehle try karo;
+    // Roman Hinglish/Bhojpuri/Thethi/Maithili Hindi awaaz me sabse saaf bolti hai
+    val replyLang = app?.let { Store(it).p.getString("replylang", "auto") } ?: "auto"
     val tries = when {
-      assamese -> listOf("as-IN", "hi-IN", "en-IN", "en-US")
-      devanagari || hinglish -> listOf("hi-IN", "hi", "en-IN", "en-US")
+      assamese || replyLang == "assamese" -> listOf("as-IN", "hi-IN", "en-IN", "en-US")
+      devanagari || hinglish || replyLang in listOf("hinglish", "hindi", "bhojpuri", "thethi", "maithili") ->
+        listOf("hi-IN", "hi", "en-IN", "en-US")
       else -> listOf("en-IN", "en-US", "hi-IN")
     }
     var chosen: Locale? = null

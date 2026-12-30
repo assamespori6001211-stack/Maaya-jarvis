@@ -159,6 +159,7 @@ fun LanguageScreen(s: Store, onLang: (String) -> Unit) {
       }
     }
     SavedNote("Sunne ki bhasha: $lang")
+    Text("Chuni bhasha phone par na chale to Hindi, phir English apne aap try hogi — kuch aur karna nahi padega.")
   }
   Section("REPLY KI BHASHA") {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
