@@ -67,6 +67,7 @@ class Voice : Service() {
   private fun retry() { stopMic(); h.removeCallbacks(again); h.postDelayed(again, 700) }
   private fun listen() {
     if (!alive) return
+    if (!tts.isSpeaking) Ctl.me?.card("Listening... बोलिए")
     sr?.destroy()
     sr = SpeechRecognizer.createSpeechRecognizer(this).apply {
       setRecognitionListener(object : RecognitionListener {
@@ -115,6 +116,7 @@ class Voice : Service() {
     thread { val r = Brain.handle(this, s, w, c); h.post { if (alive) say(r) }; Cloud.auto(s) }
   }
   private fun say(t: String) {
+    Ctl.me?.card(t.take(80))
     tts.language = Locale.forLanguageTag(if (t.any { it in '\u0980'..'\u09FF' }) "as-IN" else if (t.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN")
     tts.voices?.firstOrNull { it.name == s.p.getString("voice$who", "") && it.locale.language == tts.voice?.locale?.language }?.let { tts.voice = it }
     tts.setSpeechRate(s.p.getFloat("rate", 1f))
@@ -122,5 +124,5 @@ class Voice : Service() {
     if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "a") != TextToSpeech.SUCCESS) retry()
     else if (s.p.getBoolean("bargein", false)) retry()
   }
-  override fun onDestroy() { wake?.let { if (it.isHeld) it.release() }; stopMic(); now.value = ""; alive = false; h.removeCallbacks(again); sr?.destroy(); tts.shutdown() }
+  override fun onDestroy() { Ctl.me?.card(null); wake?.let { if (it.isHeld) it.release() }; stopMic(); now.value = ""; alive = false; h.removeCallbacks(again); sr?.destroy(); tts.shutdown() }
 }

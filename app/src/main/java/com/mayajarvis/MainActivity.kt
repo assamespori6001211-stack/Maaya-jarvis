@@ -25,8 +25,8 @@ class MainActivity : ComponentActivity() {
     Voice.persona.value = s.p.getString("persona", "JARVIS")!!
     if (s.p.getBoolean("secure", false)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     setContent {
-      var theme by remember { mutableStateOf(s.p.getString("theme", "system")!!) }
-      MaterialTheme(if (theme == "dark" || theme == "system" && isSystemInDarkTheme()) darkColorScheme(primary = if (Voice.persona.value == "MAYA") androidx.compose.ui.graphics.Color(0xFFFF80AB) else androidx.compose.ui.graphics.Color(0xFF4DD0E1)) else lightColorScheme(primary = if (Voice.persona.value == "MAYA") androidx.compose.ui.graphics.Color(0xFFAD1457) else androidx.compose.ui.graphics.Color(0xFF00695C))) { Surface(Modifier.fillMaxSize()) {
+      var theme by remember { mutableStateOf(s.p.getString("theme", "dark")!!) }
+      MaterialTheme(scheme(Voice.persona.value, theme == "dark" || theme == "system" && isSystemInDarkTheme())) { Surface(Modifier.fillMaxSize()) {
         var keys by remember { mutableStateOf(s.keys) }
         var key by remember { mutableStateOf("") }
         var model by remember { mutableStateOf(s.model) }
@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         var size by remember { mutableFloatStateOf(s.p.getFloat("size", 32f)) }
         var cursor by remember { mutableStateOf(s.p.getBoolean("cursor", true)) }
         var lang by remember { mutableStateOf(s.p.getString("lang", "hi-IN")!!) }
-        var tab by remember { mutableStateOf("Chat") }
+        var tab by remember { mutableStateOf(if (s.p.getBoolean("welcomed", false)) "Home" else "Welcome") }
         LaunchedEffect(Unit) {
           while (true) {
             kotlinx.coroutines.delay(30000)
@@ -44,10 +44,18 @@ class MainActivity : ComponentActivity() {
             chat = s.list(q)
           }
         }
-        Column(Modifier.safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Header(Voice.persona.value)
-          Row { listOf("MAYA", "JARVIS").forEach { n -> TextButton({ Voice.persona.value = n; s.p.edit().putString("persona", n).apply() }) { Text(n) } } }
-          Row { listOf("Chat", "History", "Settings").forEach { t -> FilterChip(tab == t, { tab = t; chat = s.list() }, { Text(t) }) } }
+        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          val start = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
+          val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
+          val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
+          if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
+          if (tab == "Home") Home(chat, enter) { prompt ->
+            tab = "Chat"
+            thread { Brain.handle(applicationContext, s, Voice.persona.value, prompt); runOnUiThread { chat = s.list() } }
+          }
+          if (tab == "Voice") Talk(chat, start, stop)
+          if (tab == "Chat" || tab == "Voice") Row { listOf("MAYA", "JARVIS").forEach { n -> FilterChip(Voice.persona.value == n, { Voice.persona.value = n; s.p.edit().putString("persona", n).apply() }, { Text(n) }) } }
           if (tab == "Chat") {
           Indicator(); ChatBox(s) { chat = s.list() }
           Button({ ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("सुनना शुरू करें") }
@@ -56,8 +64,10 @@ class MainActivity : ComponentActivity() {
           Messages(chat)
           }
           if (tab == "Settings") {
+          Title("Settings")
           OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
+  Section("GEMINI API KEYS") {
           Text("Gemini API Keys (${keys.size}/4)")
           keys.forEachIndexed { i, k -> Row {
             Text("••••${k.takeLast(4)}", Modifier.weight(1f))
@@ -66,18 +76,25 @@ class MainActivity : ComponentActivity() {
           } }
           OutlinedTextField(key, { key = it }, label = { Text("API key") }, visualTransformation = PasswordVisualTransformation())
           Button({ keys = keys + key.trim(); s.keys = keys; key = "" }, enabled = key.isNotBlank() && keys.size < 4) { Text("Add key") }
+  }
+  Section("MODEL") {
           Text("Model: $model")
           TextButton({ thread { val m = Gemini.models(s); runOnUiThread { models = m } } }) { Text("Models की list लाएँ") }
           models.forEach { m -> TextButton({ model = m; s.model = m; models = emptyList() }) { Text(m) } }
+  }
+  Section("VOICE और LANGUAGE") {
           Text("Voice language: $lang")
-          Row { listOf("hi-IN", "en-IN", "as-IN").forEach { l -> TextButton({ lang = l; s.p.edit().putString("lang", l).apply() }) { Text(l) } } }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("hi-IN", "en-IN", "as-IN").forEach { l -> FilterChip(lang == l, { lang = l; s.p.edit().putString("lang", l).apply() }, { Text(l) }) } }
           listOf("MAYA" to 1.25f, "JARVIS" to 0.75f).forEach { (n, d) ->
             var v by remember { mutableFloatStateOf(s.p.getFloat("pitch$n", d)) }
             Text("$n voice pitch")
             Slider(v, { v = it; s.p.edit().putFloat("pitch$n", it).apply() }, valueRange = 0.5f..1.5f)
           }
+  }
+  Section("ARROW CURSOR") {
           Row { Text("Arrow cursor", Modifier.weight(1f)); Switch(cursor, { cursor = it; s.p.edit().putBoolean("cursor", it).apply(); Ctl.me?.show() }) }
           Slider(size, { size = it; s.p.edit().putFloat("size", it).apply() }, valueRange = 20f..64f, onValueChangeFinished = { Ctl.me?.show() })
+  }
           Extras(s, { theme = it }) { chat = s.list() }
           }
           if (tab == "History") {
@@ -92,6 +109,12 @@ class MainActivity : ComponentActivity() {
           }
           chat.forEach { Text("${it.first}: ${it.second}") }
           }
+        }
+        if (tab != "Welcome") NavigationBar {
+          listOf("Home" to "🏠", "Voice" to "🎙️", "Chat" to "💬", "History" to "🕘", "Settings" to "⚙️").forEach { (t, i) ->
+            NavigationBarItem(tab == t, { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
+          }
+        }
         }
       } }
     }

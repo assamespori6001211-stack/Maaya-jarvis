@@ -1,4 +1,4 @@
-# MAYA + JARVIS v0.9 (अभी compile/test नहीं हुआ)
+# MAYA + JARVIS v1.0 (अभी compile/test नहीं हुआ)
 Build: Android Studio में folder खोलें, या GitHub पर upload करके Actions > APK से APK डाउनलोड करें।
 Setup: API key जोड़ें, "सुनना शुरू करें", फिर Accessibility चालू करें।
 Sideload APK पर Android 13+ में पहले App info > Allow restricted settings करना पड़ सकता है।

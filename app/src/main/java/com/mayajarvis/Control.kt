@@ -9,7 +9,8 @@ import android.widget.TextView
 
 class Ctl : AccessibilityService() {
   companion object { var me: Ctl? = null }
-  private var arrow: TextView? = null
+  private var arrow: View? = null
+  private var panel: TextView? = null
   private var x = 500f; private var y = 1000f
   private var risky: String? = null
   private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -22,13 +23,23 @@ class Ctl : AccessibilityService() {
     val p = getSharedPreferences("s", 0)
     if (!p.getBoolean("cursor", true)) return
     val s = (p.getFloat("size", 32f) * resources.displayMetrics.density).toInt()
-    arrow = TextView(this).apply { text = "➤"; setTextColor(Color.CYAN); setTextSize(0, s * .8f); gravity = Gravity.CENTER; setShadowLayer(6f, 0f, 0f, Color.BLACK) }
+    arrow = object : View(this) {
+      override fun onDraw(c: Canvas) {
+        val u = width / 100f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0x335599FF; c.drawCircle(50 * u, 50 * u, 48 * u, paint)
+        // pointer: नोक (32,28) पर, वहीं tap होता है
+        val path = Path().apply { moveTo(32 * u, 28 * u); lineTo(78 * u, 56 * u); lineTo(55 * u, 59 * u); lineTo(45 * u, 80 * u); close() }
+        paint.color = Color.WHITE; c.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 4 * u; paint.strokeJoin = Paint.Join.ROUND; paint.color = Color.BLACK; c.drawPath(path, paint)
+      }
+    }
     wm.addView(arrow, lp(s))
   }
   private fun lp(s: Int) = WindowManager.LayoutParams(s, s, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-    PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = x.toInt() - s; it.y = y.toInt() - s / 2 }
+    PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = (x - s * .32f).toInt(); it.y = (y - s * .28f).toInt() }
   private fun move(dx: Float, dy: Float) {
     val d = resources.displayMetrics
     x = (x + dx).coerceIn(1f, d.widthPixels - 1f); y = (y + dy).coerceIn(1f, d.heightPixels - 1f)
@@ -54,6 +65,18 @@ class Ctl : AccessibilityService() {
     }, null)
   }
   fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
+  fun card(t: String?) {
+    if (t == null || !getSharedPreferences("s", 0).getBoolean("card", true)) { panel?.let { wm.removeView(it) }; panel = null; return }
+    val text = "🎙️  MAYA + JARVIS   ⚙\n● $t"
+    panel?.let { it.text = text; return }
+    panel = TextView(this).apply {
+      this.text = text; setTextColor(Color.WHITE); textSize = 14f; maxLines = 3; setPadding(36, 24, 36, 24)
+      background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE60D0B1F.toInt()); cornerRadius = 44f; setStroke(3, 0xFF9B5CFF.toInt()) }
+      setOnClickListener { startActivity(Intent(this@Ctl, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    wm.addView(panel, WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .6f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
+      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = 24; it.y = 24 })
+  }
   /** null means: not a phone command, ask Gemini */
   fun run(c: String): String? {
     fun has(vararg w: String) = c in w

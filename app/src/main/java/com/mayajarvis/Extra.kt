@@ -94,8 +94,14 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   var name by remember { mutableStateOf("") }
   var pass by remember { mutableStateOf("") }
   var status by remember { mutableStateOf("") }
+  Section("PERMISSIONS और THEME") {
   Button({ perms.launch(arrayOf(P.READ_CONTACTS, P.CALL_PHONE, P.SEND_SMS, P.ANSWER_PHONE_CALLS)) }) { Text("Call और SMS permissions") }
   Row { listOf("system", "dark", "light").forEach { t -> TextButton({ s.p.edit().putString("theme", t).apply(); theme(t) }) { Text(t) } } }
+  OutlinedButton({ ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) { Text("Notification settings") }
+  }
+  Section("ASSISTANT VOICE") {
+  }
+  Section("SYSTEM") {
   OutlinedButton({ ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }) { Text("Notification settings") }
   val tts = remember { android.speech.tts.TextToSpeech(ctx) {} }
   DisposableEffect(Unit) { onDispose { tts.shutdown() } }
@@ -111,7 +117,8 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
     }) { Text("$n आवाज़ बदलें: $voice") }
   }
   Text(if (Ctl.me != null) "Accessibility: चालू" else "Accessibility: बंद")
-  Text("Firebase और Backend", style = MaterialTheme.typography.titleLarge)
+  }
+  Section("ACCOUNT और SYNC") {
   listOf("fbKey" to "Firebase Web API key", "fbProject" to "Project ID", "email" to "Email", "backend" to "Backend https URL (optional)", "token" to "Backend token", "cc" to "WhatsApp country code (खाली न छोड़ें, India: 91)").forEach { (k, label) ->
     var v by remember { mutableStateOf(s.p.getString(k, if (k == "cc") "91" else "")!!) }
     OutlinedTextField(v, { v = it; s.p.edit().putString(k, it.trim()).apply() }, label = { Text(label) })
@@ -122,10 +129,14 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   } }
   TextButton({ thread { val x = Cloud.signUp(s, pass); android.os.Handler(ctx.mainLooper).post { status = x } } }) { Text("नया account बनाएँ") }
   Text(status)
-  listOf("autosync" to "Live sync (password डालने के बाद)", "calls" to "Voice calls की अनुमति", "msgs" to "SMS/WhatsApp की अनुमति", "aicontrol" to "Gemini से phone control", "secure" to "Screenshot रोकें (app दोबारा खोलें)", "autolang" to "Auto language (Android 14+)", "bargein" to "बीच में टोकना (headphone बेहतर)", "save" to "Chat history save करें", "noise" to "Noise reduction (Android 13+)").forEach { (k, label) ->
-    var on by remember { mutableStateOf(s.p.getBoolean(k, k in listOf("save", "calls", "msgs", "aicontrol"))) }
+  }
+  Section("PRIVACY और BEHAVIOUR") {
+  listOf("card" to "Floating status card", "autosync" to "Live sync (password डालने के बाद)", "calls" to "Voice calls की अनुमति", "msgs" to "SMS/WhatsApp की अनुमति", "aicontrol" to "Gemini से phone control", "secure" to "Screenshot रोकें (app दोबारा खोलें)", "autolang" to "Auto language (Android 14+)", "bargein" to "बीच में टोकना (headphone बेहतर)", "save" to "Chat history save करें", "noise" to "Noise reduction (Android 13+)").forEach { (k, label) ->
+    var on by remember { mutableStateOf(s.p.getBoolean(k, k in listOf("card", "save", "calls", "msgs", "aicontrol"))) }
     Row { Text(label, Modifier.weight(1f)); Switch(on, { on = it; s.p.edit().putBoolean(k, it).apply() }) }
   }
+  }
+  Section("SPEED और ARROW POSITION") {
   var rate by remember { mutableFloatStateOf(s.p.getFloat("rate", 1f)) }
   Text("बोलने की speed")
   Slider(rate, { rate = it; s.p.edit().putFloat("rate", it).apply() }, valueRange = 0.5f..1.8f)
@@ -134,6 +145,7 @@ fun Extras(s: Store, theme: (String) -> Unit, reload: () -> Unit) {
   Text("Arrow position (बाएँ-दाएँ, ऊपर-नीचे)")
   Slider(cx, { cx = it; Ctl.me?.place(cx, cy) })
   Slider(cy, { cy = it; Ctl.me?.place(cx, cy) })
+  }
   OutlinedButton({ val e = s.p.edit(); listOf("model", "lang", "theme", "size", "cursor", "pitchMAYA", "pitchJARVIS", "backend", "token", "rate", "autosync", "autolang", "bargein", "save", "noise").forEach { e.remove(it) }; e.apply(); theme("system"); Ctl.me?.show(); (ctx as Activity).recreate() }) { Text("Reset settings") }
 }
 
