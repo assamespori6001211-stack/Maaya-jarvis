@@ -64,6 +64,7 @@ class Ctl : AccessibilityService() {
       }
     }, null)
   }
+  fun lockScreen(): String { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); return "Screen off ho gayi" }
   fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
   fun card(t: String?) {
     if (t == null || !getSharedPreferences("s", 0).getBoolean("card", true)) { panel?.let { wm.removeView(it) }; panel = null; return }
@@ -92,6 +93,29 @@ class Ctl : AccessibilityService() {
     }
     return false
   }
+  private fun shot(): String {
+    if (android.os.Build.VERSION.SDK_INT < 30) return "Screenshot Android 11+ par hoga"
+    if (sensitiveScreen()) return "Ye password/OTP/PIN/payment wali screen hai, screenshot nahi lunga."
+    takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+      override fun onSuccess(r: ScreenshotResult) {
+        try {
+          val bmp = android.graphics.Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
+          val name = "maya-" + System.currentTimeMillis() + ".png"
+          val v = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MAYA-JARVIS")
+          }
+          contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)?.let { uri ->
+            contentResolver.openOutputStream(uri)?.use { bmp?.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+          }
+          card("Screenshot Gallery me save ho gaya")
+        } catch (e: Exception) { card("Screenshot nahi ho paya") }
+      }
+      override fun onFailure(code: Int) { card("Screenshot nahi ho paya") }
+    })
+    return "Screenshot le raha hu, Gallery me milega"
+  }
   /** null means: not a phone command, ask Gemini */
   fun run(c: String): String? {
     fun has(vararg w: String) = c in w
@@ -105,7 +129,8 @@ class Ctl : AccessibilityService() {
       has("back", "पीछे") -> performGlobalAction(GLOBAL_ACTION_BACK)
       has("home", "होम") -> performGlobalAction(GLOBAL_ACTION_HOME)
       has("power menu", "power off", "restart") -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
-      has("screen off", "lock screen") -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+      has("screen off", "lock screen") -> return DeviceCtl.lock(this)
+      has("screenshot") -> return shot()
       has("up", "ऊपर") -> move(0f, -w / 2)
       has("down", "नीचे") -> move(0f, w / 2)
       has("left", "बाएं") -> move(-w / 2, 0f)

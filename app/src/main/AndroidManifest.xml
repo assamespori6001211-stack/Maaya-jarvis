@@ -12,10 +12,15 @@
  <uses-feature android:name="android.hardware.telephony" android:required="false"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+ <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
  <queries>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.speech.RecognitionService"/></intent>
   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+   <package android:name="com.google.android.youtube"/><package android:name="com.whatsapp"/>
+  <package android:name="com.android.chrome"/><package android:name="com.instagram.android"/>
+  <package android:name="com.android.vending"/><package android:name="com.facebook.katana"/>
  </queries>
  <application android:label="MAYA + JARVIS" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
   <activity android:name=".MainActivity" android:exported="true">
@@ -27,5 +32,9 @@
    <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
    <meta-data android:name="android.accessibilityservice" android:resource="@xml/acc"/>
   </service>
+   <receiver android:name=".Admin" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+   <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin"/>
+   <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
+  </receiver>
  </application>
 </manifest>

@@ -109,6 +109,8 @@ class MainActivity : ComponentActivity() {
           MenuRow("🛡️", "Privacy & Security", "Password/OTP screen par auto tap band") { tab = "Settings" }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
+          OutlinedButton({ startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))) }) { Text("Overlay permission (arrow cursor ke liye)") }
+          OutlinedButton({ startActivity(DeviceCtl.enableIntent(this@MainActivity)) }) { Text(if (DeviceCtl.active(this@MainActivity)) "Device Admin: chaloo hai (screen off)" else "Device Admin chaloo karo (screen off ke liye)") }
   Section("GEMINI API KEYS") {
           Text("Reply ke liye yahi key chahiye. Key yahan paste karke Add key dabao, key sirf is phone me save hogi.")
           Text("Free key lene ke liye browser me aistudio.google.com/apikey kholo, Create API key dabao, key copy karke yahan paste karo.")
