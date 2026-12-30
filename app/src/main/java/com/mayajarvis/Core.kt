@@ -84,7 +84,9 @@ object Gemini {
     s.list(n = 12).forEach { turns.put(JSONObject().put("role", if (it.first == "user") "user" else "model").put("parts", part(it.second))) }
     turns.put(JSONObject().put("role", "user").put("parts", part(q)))
     val body = JSONObject().put("systemInstruction", JSONObject().put("parts", part(sys))).put("contents", turns).toString()
-    var err = "Settings में API key जोड़ें"
+    if (s.keys.isEmpty() && !s.p.getString("backend", "")!!.startsWith("https://"))
+      return "Boss, reply ke liye Gemini API key chahiye. Neeche Settings tab kholo, GEMINI API KEYS me apni key paste karke Add key dabao, phir phir se bolo. Key phone me hi save hogi."
+    var err = "Settings me API key jodo"
     val back = s.p.getString("backend", "")!!
     if (back.startsWith("https://")) return try {
       val c = URL("$back/ask").openConnection() as HttpURLConnection
@@ -95,11 +97,21 @@ object Gemini {
     for (k in s.keys) try {
       val (code, r) = http("models/${s.model}:generateContent", k, body)
       if (code == 200) {
-        val a = JSONObject(r).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-        return (0 until a.length()).joinToString("") { a.getJSONObject(it).optString("text") }
+        val cand = JSONObject(r).optJSONArray("candidates")
+        if (cand == null || cand.length() == 0) return "Boss, Gemini ne khaali reply diya. Dusre shabdon me phir bolo."
+        val a = cand.getJSONObject(0).optJSONObject("content")?.optJSONArray("parts")
+          ?: return "Boss, Gemini reply adhoora aaya. Phir se bolo."
+        val out = (0 until a.length()).joinToString("") { a.getJSONObject(it).optString("text") }
+        return out.ifBlank { "Boss, Gemini ne khaali reply diya. Phir se bolo." }
       }
-      err = if (code == 429) "Rate limit पूरी हो गई, थोड़ी देर बाद कोशिश करें" else "Gemini error $code"
-    } catch (e: Exception) { err = "Network या response error" }
+      val detail = try { JSONObject(r).optJSONObject("error")?.optString("message")?.take(160) ?: "" } catch (e: Exception) { "" }
+      err = when (code) {
+        429 -> "Boss, Gemini ki free limit abhi poori ho gayi hai. Thodi der baad phir bolo."
+        400, 401, 403 -> "Boss, API key galat ya band lagti hai (error $code). Settings > GEMINI API KEYS me sahi key dalo. $detail"
+        404 -> "Boss, ye model nahi mila (error 404). Settings > MODEL me list laakar dusra model chuno. $detail"
+        else -> "Boss, Gemini error $code aaya. $detail"
+      }
+    } catch (e: Exception) { err = "Boss, network error aaya (${e.javaClass.simpleName}). Internet check karke phir bolo." }
     return err
   }
 }
@@ -110,9 +122,10 @@ object Brain {
     fun local(x: String): String? {
       var r: String? = null; val done = java.util.concurrent.CountDownLatch(1)
       android.os.Handler(ctx.mainLooper).post { try { r = Phone.run(ctx, x) ?: Ctl.me?.run(x) } finally { done.countDown() } }
-      done.await(); return r
+      done.await(10, java.util.concurrent.TimeUnit.SECONDS); return r
     }
-    var a = local(c.lowercase().trim()) ?: Gemini.ask(s, who, c)
+    var a = try { local(c.lowercase().trim()) ?: Gemini.ask(s, who, c) }
+      catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
     if (a.trim().startsWith("CMD:")) a = if (!s.p.getBoolean("aicontrol", true)) "Gemini phone control Settings में बंद है" else {
       val ok = Regex("^(back|home|scroll up|scroll down|(open|click|search|type|call|sms|whatsapp) .+)$")
       var result = "यह काम नहीं हो पाया। Accessibility जाँचें"

@@ -18,7 +18,9 @@ import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
   private val ask = registerForActivityResult(RequestMultiplePermissions()) {
-    if (it[Manifest.permission.RECORD_AUDIO] == true) startForegroundService(Intent(this, Voice::class.java))
+    if (it[Manifest.permission.RECORD_AUDIO] == true)
+      startForegroundService(Intent(this, Voice::class.java).putExtra("talk", true))
+    else Voice.status.value = "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo."
   }
   override fun onCreate(b: Bundle?) {
     super.onCreate(b)
@@ -39,10 +41,11 @@ class MainActivity : ComponentActivity() {
         var lang by remember { mutableStateOf(s.p.getString("lang", "hi-IN")!!) }
         var tab by remember { mutableStateOf(if (s.p.getBoolean("welcomed", false)) "Home" else "Welcome") }
         LaunchedEffect(Unit) {
+          var n = 0
           while (true) {
-            kotlinx.coroutines.delay(30000)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Cloud.auto(s) }
-            chat = s.list(q)
+            kotlinx.coroutines.delay(2000)
+            chat = s.list(q); keys = s.keys
+            if (++n % 15 == 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Cloud.auto(s) }
           }
         }
         Column(Modifier.safeDrawingPadding()) {
@@ -51,6 +54,18 @@ class MainActivity : ComponentActivity() {
           val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
+          if (tab == "Home" || tab == "Chat") {
+            Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(Color(0xFF140A2E))) {
+              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(Voice.status.value, color = Color.White)
+                if (keys.isEmpty()) {
+                  Text("⚠️ API key nahi dali hai, isliye Maya reply nahi degi.", color = Color(0xFFFFD54F))
+                  Button({ tab = "Settings" }) { Text("Settings me API key dalo") }
+                }
+              }
+            }
+          }
           if (tab == "Home") Home(chat, enter, { prompt ->
             tab = "Chat"
             thread { Brain.handle(applicationContext, s, Voice.persona.value, prompt); runOnUiThread { chat = s.list() } }
@@ -73,6 +88,8 @@ class MainActivity : ComponentActivity() {
           OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
   Section("GEMINI API KEYS") {
+          Text("Reply ke liye yahi key chahiye. Key yahan paste karke Add key dabao, key sirf is phone me save hogi.")
+          Text("Free key lene ke liye browser me aistudio.google.com/apikey kholo, Create API key dabao, key copy karke yahan paste karo.")
           Text("Gemini API Keys (${keys.size}/4)")
           keys.forEachIndexed { i, k -> Row {
             Text("••••${k.takeLast(4)}", Modifier.weight(1f))
@@ -80,7 +97,13 @@ class MainActivity : ComponentActivity() {
             TextButton({ keys = keys.filterIndexed { j, _ -> j != i }; s.keys = keys }) { Text("Delete") }
           } }
           OutlinedTextField(key, { key = it }, label = { Text("API key") }, visualTransformation = PasswordVisualTransformation())
-          Button({ keys = keys + key.trim(); s.keys = keys; key = "" }, enabled = key.isNotBlank() && keys.size < 4) { Text("Add key") }
+          Button({ keys = keys + key.trim(); s.keys = keys; key = ""; Voice.status.value = "API key save ho gayi. Ab mic dabakar bolo." }, enabled = key.isNotBlank() && keys.size < 4) { Text("Add key") }
+          var keyTest by remember { mutableStateOf("") }
+          OutlinedButton({
+            keyTest = "Key test ho rahi hai..."
+            thread { val r = Gemini.ask(s, "MAYA", "Sirf itna bolo: key chal rahi hai"); runOnUiThread { keyTest = r } }
+          }, enabled = keys.isNotEmpty()) { Text("Key test karo") }
+          if (keyTest.isNotEmpty()) Text(keyTest)
   }
   Section("MODEL") {
           Text("Model: $model")

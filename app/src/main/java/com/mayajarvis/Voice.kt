@@ -9,12 +9,14 @@ import kotlin.concurrent.thread
 
 class Voice : Service() {
   companion object { val now = androidx.compose.runtime.mutableStateOf("")
-    val persona = androidx.compose.runtime.mutableStateOf("JARVIS") }
+    val persona = androidx.compose.runtime.mutableStateOf("JARVIS")
+    val status = androidx.compose.runtime.mutableStateOf("Mic dabakar bolo, ya \"Maya\" / \"Jarvis\" bolo")
+    val lastReply = androidx.compose.runtime.mutableStateOf("") }
   private val h = Handler(Looper.getMainLooper())
   private lateinit var s: Store
   private lateinit var tts: TextToSpeech
   private var sr: SpeechRecognizer? = null
-  private var who = "JARVIS"; private var until = 0L; private var paused = false; private var alive = true
+  private var who = "JARVIS"; private var until = System.currentTimeMillis() + 60000; private var ttsReady = false; private var paused = false; private var alive = true
   private val again = Runnable { listen() }
   private var wake: PowerManager.WakeLock? = null
   override fun onBind(i: Intent?) = null
@@ -24,14 +26,27 @@ class Voice : Service() {
     val stop = PendingIntent.getService(this, 0, Intent(this, Voice::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
     startForeground(1, Notification.Builder(this, "v").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("MAYA + JARVIS सुन रहे हैं")
       .addAction(Notification.Action.Builder(null, "बंद करें", stop).build()).addAction(Notification.Action.Builder(null, "चुप", PendingIntent.getService(this, 3, Intent(this, Voice::class.java).setAction("hush"), PendingIntent.FLAG_IMMUTABLE)).build()).build())
-    tts = TextToSpeech(this) { h.post(again) }
+    tts = TextToSpeech(this) { st ->
+      ttsReady = st == TextToSpeech.SUCCESS
+      status.value = if (ttsReady) "Sun rahi hoon... bolo Boss" else "Awaaz engine nahi mila, reply screen par dikhega"
+      h.post(again)
+    }
     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(id: String?) {}
       override fun onDone(id: String?) { until = System.currentTimeMillis() + 20000; h.post(again) }
       @Deprecated("") override fun onError(id: String?) { h.post(again) }
     })
   }
-  override fun onStartCommand(i: Intent?, f: Int, id: Int): Int { if (i?.action == "stop") stopSelf(); if (i?.action == "hush") { tts.stop(); retry() }; return START_NOT_STICKY }
+  override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+    if (i?.action == "stop") stopSelf()
+    if (i?.action == "hush") { tts.stop(); retry() }
+    if (i?.getBooleanExtra("talk", false) == true) {
+      // Mic tap = bina naam bole bhi agle 60 second ki baat suno
+      who = persona.value; until = System.currentTimeMillis() + 60000; paused = false
+      status.value = "Sun rahi hoon... bolo Boss"; retry()
+    }
+    return START_NOT_STICKY
+  }
   private var mic: android.media.AudioRecord? = null
   private var micIn: ParcelFileDescriptor? = null
   private fun stopMic() {
@@ -68,12 +83,25 @@ class Voice : Service() {
   private fun retry() { stopMic(); h.removeCallbacks(again); h.postDelayed(again, 700) }
   private fun listen() {
     if (!alive) return
+    if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+      status.value = "Is phone me voice sunne wala system nahi mila. Chat me likh kar bhejo."
+      return
+    }
     if (!tts.isSpeaking) Ctl.me?.card("Listening... बोलिए")
     sr?.destroy()
     sr = SpeechRecognizer.createSpeechRecognizer(this).apply {
       setRecognitionListener(object : RecognitionListener {
         override fun onResults(b: Bundle) { heard(b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "") }
-        override fun onError(e: Int) { retry() }
+        override fun onError(e: Int) {
+          status.value = when (e) {
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mic permission nahi mili. App settings me Microphone allow karo."
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network nahi hai, voice nahi suni gayi. Internet check karo."
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Sun rahi hoon... bolo Boss"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Ek pal ruko, phir bolo"
+            else -> "Voice error $e, phir bolo ya Chat me likho"
+          }
+          retry()
+        }
         override fun onReadyForSpeech(b: Bundle?) {}; override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(v: Float) {}; override fun onBufferReceived(b: ByteArray?) {}
         override fun onEndOfSpeech() {}; override fun onPartialResults(b: Bundle?) {}
@@ -106,23 +134,34 @@ class Voice : Service() {
       persona.value = who
       c = c.substring(m.range.last + 1).trim(' ', ',')
     }
-    else if (System.currentTimeMillis() > until) return retry()
+    else if (System.currentTimeMillis() > until) {
+      status.value = "Suna: \"$raw\" — reply ke liye pehle \"Maya\" ya \"Jarvis\" bolo, ya mic dabakar bolo"
+      return retry()
+    }
     if (c == "resume listening") { paused = false; return say("सुन रहा है") }
     if (paused) return retry()
     if (c in listOf("stop listening", "be quiet", "चुप रहो")) { paused = true; return say("ठीक है") }
     if (c.isEmpty()) return say(if (who == "MAYA") "हाँ जान" else "Yes boss")
-    now.value = who
+    now.value = who; status.value = "Suna: $c\nSoch rahi hoon..."
     if (c == "screen on") { @Suppress("DEPRECATION") getSystemService(PowerManager::class.java).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "mj:on").acquire(5000); return say("ठीक है") }
     val w = who
-    thread { val r = Brain.handle(this, s, w, c); h.post { if (alive) say(r) }; Cloud.auto(s) }
+    thread {
+      val r = try { Brain.handle(this, s, w, c) } catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}. Chat me likh kar try karo." }
+      h.post { if (alive) say(r) }
+      try { Cloud.auto(s) } catch (e: Exception) {}
+    }
   }
   private fun say(t: String) {
+    lastReply.value = t; status.value = t
     Ctl.me?.card(t.take(80))
+    if (!ttsReady) { retry(); return }
     tts.language = Locale.forLanguageTag(if (t.any { it in '\u0980'..'\u09FF' }) "as-IN" else if (t.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN")
     tts.voices?.firstOrNull { it.name == s.p.getString("voice$who", "") && it.locale.language == tts.voice?.locale?.language }?.let { tts.voice = it }
     tts.setSpeechRate(s.p.getFloat("rate", 1f))
     tts.setPitch(s.p.getFloat("pitch$who", if (who == "MAYA") 1.25f else 0.75f))
-    if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "a") != TextToSpeech.SUCCESS) retry()
+    if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "a") != TextToSpeech.SUCCESS) {
+      status.value = "$t\n(Awaaz nahi nikli, reply upar likha hai)"; retry()
+    }
     else if (s.p.getBoolean("bargein", false)) retry()
   }
   override fun onDestroy() { Ctl.me?.card(null); wake?.let { if (it.isHeld) it.release() }; stopMic(); now.value = ""; alive = false; h.removeCallbacks(again); sr?.destroy(); tts.shutdown() }
