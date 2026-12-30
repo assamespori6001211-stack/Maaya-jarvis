@@ -3,10 +3,8 @@ import android.app.*
 import android.content.Intent
 import android.os.*
 import android.speech.*
-import android.speech.tts.*
 import android.content.ComponentName
 import android.content.pm.PackageManager
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -32,11 +30,9 @@ class Voice : Service() {
   }
   private val h = Handler(Looper.getMainLooper())
   private lateinit var s: Store
-  private lateinit var tts: TextToSpeech
   private var sr: SpeechRecognizer? = null
   private var who = "JARVIS"
   private var until = System.currentTimeMillis() + 60000
-  private var ttsReady = false
   private var paused = false
   private var alive = true
   private var liveMode = false
@@ -99,17 +95,8 @@ class Voice : Service() {
       startForeground(1, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
     else startForeground(1, notification())
     fgStarted = true
-    tts = TextToSpeech(this) { st ->
-      ttsReady = st == TextToSpeech.SUCCESS
-      if (ttsReady) show("Listening", if (liveMode) "🔴 Live — sun rahi hoon, bolo Boss" else "Sun rahi hoon... bolo Boss")
-      else show("Error", "Awaaz engine nahi mila, reply screen par dikhega. Sunna phir bhi chalega.")
-      h.post(again)
-    }
-    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-      override fun onStart(id: String?) {}
-      override fun onDone(id: String?) { if (id == currentUtterance) spokeDone() }
-      @Deprecated("") override fun onError(id: String?) { if (id == currentUtterance) spokeDone() }
-    })
+    Speaker.init(this)
+    h.post(again)
   }
 
   /** Jawab bolna khatm — live me apne aap dobara sunna shuru */
@@ -130,7 +117,7 @@ class Voice : Service() {
     when (i?.action) {
       "stop" -> { stopLive(); return START_NOT_STICKY }
       "hush" -> {
-        try { tts.stop() } catch (e: Exception) {}
+        Speaker.stop()
         speaking = false; afterSpeak = null; currentUtterance = ""
         if (liveMode) { show("Listening", "🔴 Live — sun rahi hoon, bolo Boss"); retry(400) }
         return START_NOT_STICKY
@@ -146,7 +133,7 @@ class Voice : Service() {
       recIndex = 0; recTried = 0
       who = persona.value
       until = Long.MAX_VALUE
-      try { if (::tts.isInitialized && tts.isSpeaking) tts.stop() } catch (e: Exception) {}
+      Speaker.stop()
       speaking = false; currentUtterance = ""
       show("Listening", "🔴 Live — sun rahi hoon, bolo Boss")
       retry(300)
@@ -159,7 +146,7 @@ class Voice : Service() {
     live.value = false
     phase.value = "Band hai"
     status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."
-    try { tts.stop() } catch (e: Exception) {}
+    Speaker.stop()
     stopSelf()
   }
 
@@ -214,7 +201,7 @@ class Voice : Service() {
   }
 
   private fun interruptSpeaking() {
-    try { tts.stop() } catch (e: Exception) {}
+    Speaker.stop()
     speaking = false
     afterSpeak = null
     currentUtterance = ""
@@ -356,6 +343,7 @@ class Voice : Service() {
 
   private fun heard(raw: String) {
     stopMic()
+    try { sr?.destroy() } catch (e: Exception) {}; sr = null
     level.value = 0f
     var c = raw.lowercase().trim()
     if (c.isEmpty()) { retry(350); return }
@@ -414,37 +402,20 @@ class Voice : Service() {
     afterSpeak = after
     show("Speaking", t)
     Ctl.me?.card(t.take(80))
-    if (!ttsReady) {
-      speaking = false
-      show("Error", "$t\n(Awaaz engine nahi hai, reply upar likha hai)")
-      val a = afterSpeak; afterSpeak = null
-      if (a != null) a() else retry(600)
-      return
-    }
-    tts.language = Locale.forLanguageTag(
-      if (t.any { it in '\u0980'..'\u09FF' }) "as-IN"
-      else if (t.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN")
-    tts.voices?.firstOrNull { it.name == s.p.getString("voice$who", "") && it.locale.language == tts.voice?.locale?.language }
-      ?.let { tts.voice = it }
-    tts.setSpeechRate(s.p.getFloat("rate", 1f))
-    tts.setPitch(s.p.getFloat("pitch$who", if (who == "MAYA") 1.25f else 0.75f))
-    currentUtterance = "u${++utterance}"
-    val id = currentUtterance
     speaking = true
-    if (tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
-      speaking = false
-      show("Error", "$t\n(Awaaz nahi nikli, reply upar likha hai)")
-      val a = afterSpeak; afterSpeak = null
-      if (a != null) a() else retry(600)
-      return
-    }
-    // Watchdog: kuch phone par onDone aata hi nahi, tab bhi live na ruke
-    val waitMs = (4000L + t.length * 110L).coerceAtMost(90000L)
+    val id = ++utterance
+    currentUtterance = "u$id"
+    // Bolna Speaker karega: engine taiyaar na ho to queue, bhasha/awaaz/volume wahi sambhalega.
+    // Khatm hone par spokeDone chalega aur live apne aap phir sunega.
+    Speaker.speak(this, t, who) { if (currentUtterance == "u$id") spokeDone() }
+    // Watchdog: kuch phone par bolna khatm ka signal aata hi nahi, tab bhi live na ruke
+    val waitMs = (6000L + t.length * 140L).coerceAtMost(120000L)
     h.postDelayed({
-      if (alive && speaking && currentUtterance == id && !tts.isSpeaking) spokeDone()
+      if (alive && speaking && currentUtterance == "u$id" && !Speaker.isSpeaking()) spokeDone()
     }, waitMs)
-    // Barge-in ke liye bolte time bhi suno (live me hamesha, warna setting se)
-    if (liveMode || s.p.getBoolean("bargein", false)) retry(700)
+    // Bolte time mic phir chalu karne se vivo par awaaz dab jati hai,
+    // isliye barge-in sirf tab jab Boss ne Settings me on kiya ho.
+    if (s.p.getBoolean("bargein", false)) retry(700)
   }
 
   override fun onDestroy() {
@@ -459,6 +430,6 @@ class Voice : Service() {
     alive = false
     h.removeCallbacks(again)
     try { sr?.destroy() } catch (e: Exception) {}
-    try { tts.shutdown() } catch (e: Exception) {}
+    Speaker.stop()
   }
 }

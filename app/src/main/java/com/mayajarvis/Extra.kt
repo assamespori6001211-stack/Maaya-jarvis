@@ -125,20 +125,27 @@ fun ThemeNotifSection(s: Store, theme: (String) -> Unit) {
 @Composable
 fun VoicePickSection(s: Store) {
   val ctx = LocalContext.current
-  Section("PHONE KI AWAAZ CHUNO") {
-  val tts = remember { android.speech.tts.TextToSpeech(ctx) {} }
-  DisposableEffect(Unit) { onDispose { tts.shutdown() } }
-  listOf("MAYA", "JARVIS").forEach { n ->
-    var voice by remember { mutableStateOf(s.p.getString("voice$n", "default")!!) }
-    TextButton({
-      val l = tts.voices?.filter { it.locale.language == "hi" && !it.isNetworkConnectionRequired }?.sortedBy { it.name } ?: emptyList()
-      if (l.isNotEmpty()) {
-        val next = l[(l.indexOfFirst { it.name == voice } + 1) % l.size]
-        voice = next.name; s.p.edit().putString("voice$n", voice).apply()
-        tts.voice = next; tts.speak("नमस्ते, मैं $n हूँ", 0, null, "t")
-      }
-    }) { Text("$n आवाज़ बदलें: $voice") }
+  LaunchedEffect(Unit) { Speaker.init(ctx) }
+  Section("AWAAZ TEST KARO") {
+  Text(Speaker.state.value)
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Button({
+      Voice.lastReply.value = "Namaste Boss, main MAYA hoon. Ab main bolkar jawab dungi."
+      Speaker.speak(ctx, Voice.lastReply.value, "MAYA")
+    }, Modifier.weight(1f)) { Text("🔊 MAYA suno") }
+    Button({
+      Voice.lastReply.value = "Namaste Boss, main JARVIS hoon. Ab main bolkar jawab dunga."
+      Speaker.speak(ctx, Voice.lastReply.value, "JARVIS")
+    }, Modifier.weight(1f)) { Text("🔊 JARVIS suno") }
   }
+  Text("Awaaz na aaye to pehle media volume badhao. Phir bhi na aaye to Google TTS lagao aur usme Hindi awaaz download karo.")
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    OutlinedButton({ Speaker.installGoogleTts(ctx) }, Modifier.weight(1f)) { Text("Google TTS lagao") }
+    OutlinedButton({ Speaker.openTtsSettings(ctx) }, Modifier.weight(1f)) { Text("TTS settings") }
+  }
+  }
+  Section("PHONE KI AWAAZ CHUNO") {
+  Text("MAYA unchi (ladki jaisi) pitch me, JARVIS neechi (ladka jaisi) pitch me bolega. Phone par do awaazein hon to dono ko alag awaaz milegi.")
   Text(if (Ctl.me != null) "Accessibility: चालू" else "Accessibility: बंद")
   }
 }
@@ -249,6 +256,8 @@ fun ChatBox(s: Store, reload: () -> Unit) {
   var text by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var last by remember { mutableStateOf("") }
+  var bolna by remember { mutableStateOf(s.p.getBoolean("chatvoice", true)) }
+  LaunchedEffect(Unit) { Speaker.init(ctx) }
   Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
   OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text("Type a message...") },
@@ -262,11 +271,30 @@ fun ChatBox(s: Store, reload: () -> Unit) {
       val r = try { Brain.handle(ctx, s, Voice.persona.value, q) }
         catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
       try { Cloud.auto(s) } catch (e: Exception) {}
-      android.os.Handler(ctx.mainLooper).post { busy = false; last = r; reload() }
+      android.os.Handler(ctx.mainLooper).post {
+        busy = false; last = r; reload()
+        Voice.lastReply.value = r
+        // Chat ka reply awaaz me bhi bolo (band karna ho to neeche wala switch)
+        if (s.p.getBoolean("chatvoice", true)) Speaker.speak(ctx, r, Voice.persona.value)
+      }
     }
     reload()
   }, enabled = !busy && text.isNotBlank(),
     shape = androidx.compose.foundation.shape.CircleShape) { Text(if (busy) "…" else "➤") }
   }
-  if (last.isNotBlank()) Text(last, Modifier.fillMaxWidth().padding(top = 6.dp))
+  Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Text("🔊 Chat reply awaaz me", Modifier.weight(1f))
+    Switch(bolna, { bolna = it; s.p.edit().putBoolean("chatvoice", it).apply(); if (!it) Speaker.stop() })
+  }
+  if (last.isNotBlank()) {
+    Text(last, Modifier.fillMaxWidth().padding(top = 6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      OutlinedButton({
+        Voice.lastReply.value = last
+        Speaker.speak(ctx, last, Voice.persona.value)
+      }) { Text("🔊 Phir suno") }
+      OutlinedButton({ Speaker.stop() }) { Text("⏹️ Ruko") }
+    }
+    Text(Speaker.state.value)
+  }
 }

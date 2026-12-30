@@ -68,3 +68,4 @@ SpeechRecognizer, PackageManager. Koi root, lock bypass ya panel nahi.
 - Debug APK: GitHub Actions > APK workflow > Artifacts > "apk".
 - Release signed APK ke liye Boss ka apna keystore lagega.
   Bina uske signed release ka dawa nahi hai.
+- Voice reply: live aur chat dono ka jawab awaaz me bolta hai (MAYA unchi, JARVIS neechi pitch). Media volume band ho to khud badh jata hai. Awaaz engine na ho to Settings > Voices me Google TTS lagane ka rasta dikhta hai. Bolte time mic dobara chalu nahi hota (vivo par awaaz dab jati thi), isliye beech me tokna Settings me on karne par hi chalega.

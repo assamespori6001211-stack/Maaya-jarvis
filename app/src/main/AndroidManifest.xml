@@ -20,7 +20,7 @@
   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
    <package android:name="com.google.android.youtube"/><package android:name="com.whatsapp"/>
   <package android:name="com.android.chrome"/><package android:name="com.instagram.android"/>
-  <package android:name="com.android.vending"/><package android:name="com.facebook.katana"/>
+  <package android:name="com.android.vending"/><package android:name="com.google.android.tts"/><package android:name="com.facebook.katana"/>
  </queries>
  <application android:label="MAYA + JARVIS" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
   <activity android:name=".MainActivity" android:exported="true">

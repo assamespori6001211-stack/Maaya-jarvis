@@ -65,3 +65,4 @@ type, autoclick aur screenshot band rehta hai. Call/message bina
 confirmation ke nahi jata. Koi secret code me hardcode nahi hai.
 
 Poori feature list aur Android ki rok: [FEATURES.md](FEATURES.md)
+Voice reply na aaye to: media volume badhao, Settings > Voices me "MAYA suno" dabakar test karo, phir bhi na aaye to wahi se Google TTS lagao aur Hindi awaaz download karo.
