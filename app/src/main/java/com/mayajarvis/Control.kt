@@ -77,6 +77,21 @@ class Ctl : AccessibilityService() {
     wm.addView(panel, WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .6f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
       WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = 24; it.y = 24 })
   }
+
+  private fun sensitiveScreen(): Boolean {
+    val root = rootInActiveWindow ?: return false
+    val words = listOf("password","otp","one time password","upi","pin","cvv","payment","pay now","bank","पासवर्ड","ओटीपी","पिन","भुगतान")
+    val stack = ArrayDeque<AccessibilityNodeInfo>(); stack.add(root)
+    var seen = 0
+    while (stack.isNotEmpty() && seen < 400) {
+      val n = stack.removeLast(); seen++
+      if (n.isPassword) return true
+      val txt = ((n.text?.toString() ?: "") + " " + (n.contentDescription?.toString() ?: "")).lowercase()
+      if (words.any { it in txt }) return true
+      for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+    }
+    return false
+  }
   /** null means: not a phone command, ask Gemini */
   fun run(c: String): String? {
     fun has(vararg w: String) = c in w
@@ -84,6 +99,7 @@ class Ctl : AccessibilityService() {
     val pending = risky; risky = null
     if (pending != null && has("yes", "confirm", "हाँ", "हां")) return click(pending)
     if (pending != null && has("no", "cancel", "नहीं")) return "रद्द किया"
+    if (!has("back", "पीछे", "home", "होम") && sensitiveScreen()) return "Ye password/OTP/PIN/payment wali screen hai, yahan main auto tap/type nahi karunga. Aap khud karo."
     val w = resources.displayMetrics.widthPixels / 3f
     when {
       has("back", "पीछे") -> performGlobalAction(GLOBAL_ACTION_BACK)

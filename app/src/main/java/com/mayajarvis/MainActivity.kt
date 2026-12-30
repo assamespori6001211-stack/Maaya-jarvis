@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +27,7 @@ class MainActivity : ComponentActivity() {
     if (s.p.getBoolean("secure", false)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     setContent {
       var theme by remember { mutableStateOf(s.p.getString("theme", "dark")!!) }
-      MaterialTheme(scheme(Voice.persona.value, theme == "dark" || theme == "system" && isSystemInDarkTheme())) { Surface(Modifier.fillMaxSize()) {
+      MaterialTheme(scheme(Voice.persona.value, theme == "dark" || theme == "system" && isSystemInDarkTheme())) { Surface(Modifier.fillMaxSize(), color = Color(0xFF05030D)) {
         var keys by remember { mutableStateOf(s.keys) }
         var key by remember { mutableStateOf("") }
         var model by remember { mutableStateOf(s.model) }
@@ -50,13 +51,15 @@ class MainActivity : ComponentActivity() {
           val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
-          if (tab == "Home") Home(chat, enter) { prompt ->
+          if (tab == "Home") Home(chat, enter, { prompt ->
             tab = "Chat"
             thread { Brain.handle(applicationContext, s, Voice.persona.value, prompt); runOnUiThread { chat = s.list() } }
-          }
+          }, start)
           if (tab == "Voice") Talk(chat, start, stop)
           if (tab == "Chat" || tab == "Voice") Row { listOf("MAYA", "JARVIS").forEach { n -> FilterChip(Voice.persona.value == n, { Voice.persona.value = n; s.p.edit().putString("persona", n).apply() }, { Text(n) }) } }
           if (tab == "Chat") {
+          Text("👑 " + Voice.persona.value, style = MaterialTheme.typography.headlineMedium, color = Color.White)
+          Text("● Online", color = Color(0xFF00E676))
           Indicator(); ChatBox(s) { chat = s.list() }
           Button({ ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("सुनना शुरू करें") }
           OutlinedButton({ stopService(Intent(this@MainActivity, Voice::class.java)) }) { Text("बंद करें") }
@@ -64,7 +67,9 @@ class MainActivity : ComponentActivity() {
           Messages(chat)
           }
           if (tab == "Settings") {
-          Title("Settings")
+          Title("⚙️ Settings")
+          AppControl()
+          PhoneControl()
           OutlinedButton({ startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) }) { Text("Battery optimization से छूट दें") }
           OutlinedButton({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Accessibility चालू करें (screen पढ़ने और control के लिए)") }
   Section("GEMINI API KEYS") {
@@ -99,7 +104,7 @@ class MainActivity : ComponentActivity() {
           }
           if (tab == "History") {
           ChatList(s) { chat = s.list() }
-          Text("Chat History", style = MaterialTheme.typography.titleLarge)
+          Text("🕘 Chat History", style = MaterialTheme.typography.titleLarge, color = Color.White)
           OutlinedTextField(q, { q = it; chat = s.list(it) }, label = { Text("Search") })
           Row {
             TextButton({ chat = s.list(q) }) { Text("Refresh") }
@@ -110,8 +115,8 @@ class MainActivity : ComponentActivity() {
           chat.forEach { Text("${it.first}: ${it.second}") }
           }
         }
-        if (tab != "Welcome") NavigationBar {
-          listOf("Home" to "🏠", "Voice" to "🎙️", "Chat" to "💬", "History" to "🕘", "Settings" to "⚙️").forEach { (t, i) ->
+        if (tab != "Welcome") NavigationBar(containerColor = Color(0xFF0D0820)) {
+          listOf("Home" to "🏠", "Chat" to "💬", "History" to "🕘", "Settings" to "⚙️").forEach { (t, i) ->
             NavigationBarItem(tab == t, { tab = t; chat = s.list() }, { Text(i) }, label = { Text(t) })
           }
         }

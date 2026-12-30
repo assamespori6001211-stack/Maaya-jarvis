@@ -13,13 +13,16 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 
 fun scheme(who: String, dark: Boolean): ColorScheme {
   val p = if (who == "MAYA") Color(0xFFD96BFF) else Color(0xFF8B7CFF)
-  return if (dark) darkColorScheme(primary = p, onPrimary = Color.White, background = Color(0xFF0B0612), surface = Color(0xFF0B0612),
-    onSurface = Color(0xFFEDE7F6), primaryContainer = Color(0xFF2A1248), secondaryContainer = Color(0xFF1C1030))
+  return if (dark) darkColorScheme(primary = p, onPrimary = Color.White, background = Color(0xFF05030D), surface = Color(0xFF0A0618),
+    onSurface = Color(0xFFEDE7F6), primaryContainer = Color(0xFF24104A), secondaryContainer = Color(0xFF140A2E), secondary = Color(0xFF00E5FF), tertiary = Color(0xFFFF2D9B))
   else lightColorScheme(primary = Color(0xFF6A1B9A))
 }
 
@@ -71,35 +74,128 @@ private fun Tile(icon: String, label: String, m: Modifier, click: () -> Unit) {
 }
 
 @Composable
-fun Home(chat: List<Pair<String, String>>, go: (String) -> Unit, ask: (String) -> Unit) {
-  Title("नमस्ते 👋")
-  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Tile("💬", "Chat करें", Modifier.weight(1f)) { go("Chat") }
-    Tile("🎙️", "बात करें", Modifier.weight(1f)) { go("Voice") }
-  }
-  Text("Categories", fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleLarge)
-  Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    listOf("📈" to "Market", "💜" to "Wellness", "💻" to "Coding", "💼" to "Business").forEach { (i, n) ->
-      Tile(i, n, Modifier.weight(1f)) { ask("$n के बारे में मेरी मदद करो। पहले पूछो कि मुझे क्या जानना है।") }
+fun NeonTitle(go: (String) -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+      Row {
+        Text("MAYA", color = Color(0xFFFF2D9B), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge)
+        Text(" + ", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge)
+        Text("JARVIS", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineLarge)
+      }
+      Text("Your Smart AI Assistant", color = Color(0xFFCFC4FF))
     }
-  }
-  Text("Recent Activity", fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleLarge)
-  chat.filter { it.first == "user" }.takeLast(3).reversed().forEach { m ->
-    OutlinedCard({ go("Chat") }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Text(m.second, Modifier.padding(16.dp), maxLines = 2) }
+    TextButton({ go("Settings") }) { Text("⚙️", style = MaterialTheme.typography.headlineMedium) }
   }
 }
 
 @Composable
-fun Talk(chat: List<Pair<String, String>>, start: () -> Unit, stop: () -> Unit) {
-  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-    Title(Voice.persona.value)
-    Image(androidx.compose.ui.res.painterResource(R.drawable.duo), "MAYA और JARVIS", Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
-    Text("Tap to talk or say \"Maya\" / \"Jarvis\"")
-    Title(chat.lastOrNull()?.second?.take(160) ?: "\"Maya\" या \"Jarvis\" बोलें")
-    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-      FilledIconButton(start, Modifier.size(80.dp)) { Text("🎙️", style = MaterialTheme.typography.headlineMedium) }
-      FilledTonalIconButton(stop, Modifier.size(80.dp)) { Text("✕", style = MaterialTheme.typography.headlineMedium) }
+fun DuoPhoto(height: Dp) {
+  Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(28.dp))
+    .border(2.dp, Brush.horizontalGradient(listOf(Color(0xFFFF2D9B), Color(0xFF7C4DFF), Color(0xFF00E5FF))), RoundedCornerShape(28.dp))) {
+    Image(androidx.compose.ui.res.painterResource(R.drawable.duo), "MAYA aur JARVIS",
+      Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+  }
+}
+
+@Composable
+fun MicButton(start: () -> Unit) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.size(92.dp).clip(CircleShape)
+      .background(Brush.radialGradient(listOf(Color(0xFF3A1280), Color(0xFF0A0618))))
+      .border(3.dp, Brush.sweepGradient(listOf(Color(0xFFFF2D9B), Color(0xFF00E5FF), Color(0xFFFF2D9B))), CircleShape)
+      .clickable { start() }, contentAlignment = Alignment.Center) {
+      Text("🎙️", style = MaterialTheme.typography.displaySmall)
     }
+    OutlinedButton(start, shape = RoundedCornerShape(50)) { Text("Tap to Talk") }
+    Text("Tap to talk or say \"Maya\" / \"Jarvis\"", color = Color(0xFFCFC4FF), textAlign = TextAlign.Center)
+  }
+}
+
+@Composable
+fun Home(chat: List<Pair<String, String>>, go: (String) -> Unit, ask: (String) -> Unit, start: () -> Unit) {
+  NeonTitle(go)
+  DuoPhoto(430.dp)
+  Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+    border = BorderStroke(1.dp, Color(0xFF7C4DFF)),
+    colors = CardDefaults.cardColors(Color(0xFF0D0820))) {
+    Column(Modifier.padding(14.dp)) {
+      Text("🎙️  MAYA + JARVIS", fontWeight = FontWeight.Bold, color = Color.White)
+      Text("● Listening...", color = Color(0xFF00E676))
+      Text("Bolo... main sun rahi hoon", color = Color(0xFFCFC4FF))
+    }
+  }
+  Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { MicButton(start) }
+  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Tile("💬", "Chat", Modifier.weight(1f)) { go("Chat") }
+    Tile("🕘", "History", Modifier.weight(1f)) { go("History") }
+    Tile("⚙️", "Settings", Modifier.weight(1f)) { go("Settings") }
+  }
+  Text("Recent Activity", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = Color.White)
+  chat.filter { it.first == "user" }.takeLast(3).reversed().forEach { m ->
+    OutlinedCard({ go("Chat") }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Text(m.second, Modifier.padding(16.dp), maxLines = 2) }
+  }
+  if (chat.isEmpty()) Text("Abhi koi chat nahi hai. Mic dabakar bolo.", color = Color(0xFFCFC4FF))
+}
+
+@Composable
+fun AppControl() {
+  val ctx = LocalContext.current
+  var status by remember { mutableStateOf("") }
+  Section("APP CONTROL") {
+    listOf("▶️ YouTube" to "com.google.android.youtube", "💬 WhatsApp" to "com.whatsapp",
+      "🌐 Chrome" to "com.android.chrome", "📸 Instagram" to "com.instagram.android",
+      "🛍️ Play Store" to "com.android.vending", "👥 Facebook" to "com.facebook.katana").forEach { (label, pkg) ->
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Color.White)
+        Button({
+          val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
+          if (i != null) { ctx.startActivity(i); status = "$label khul raha hai" } else status = "$label is phone me nahi mila"
+        }, shape = RoundedCornerShape(50)) { Text("Open") }
+      }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("📷 Camera", Modifier.weight(1f), color = Color.White)
+      Button({ try { ctx.startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)); status = "Camera khul raha hai" } catch (e: Exception) { status = "Camera nahi khula" } }, shape = RoundedCornerShape(50)) { Text("Open") }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("🖼️ Gallery", Modifier.weight(1f), color = Color.White)
+      Button({ try { ctx.startActivity(Intent(Intent.ACTION_VIEW).setType("image/*")); status = "Gallery khul rahi hai" } catch (e: Exception) { status = "Gallery nahi khuli" } }, shape = RoundedCornerShape(50)) { Text("Open") }
+    }
+    if (status.isNotEmpty()) Text(status, color = Color(0xFF00E676))
+  }
+}
+
+@Composable
+fun PhoneControl() {
+  var status by remember { mutableStateOf("") }
+  Section("PHONE CONTROL — Voice Command Ready") {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Tile("🌙", "Screen Off", Modifier.weight(1f)) { status = Ctl.me?.run("screen off") ?: "Pehle Accessibility chaloo karo" }
+      Tile("☀️", "Screen On", Modifier.weight(1f)) { status = "Screen on ke liye power button dabao, app band screen khud nahi khol sakta" }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Tile("⬅️", "Back", Modifier.weight(1f)) { status = Ctl.me?.run("back") ?: "Pehle Accessibility chaloo karo" }
+      Tile("🏠", "Home", Modifier.weight(1f)) { status = Ctl.me?.run("home") ?: "Pehle Accessibility chaloo karo" }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Tile("🔄", "Restart / Power", Modifier.weight(1f)) { status = Ctl.me?.run("power menu") ?: "Pehle Accessibility chaloo karo" }
+      Tile("🎙️", "Voice", Modifier.weight(1f)) { status = "\"Maya\" ya \"Jarvis\" bolo" }
+    }
+    Text("Restart/Power Off direct nahi hota, power menu khulega, wahan aap khud chuno.", color = Color(0xFFCFC4FF))
+    if (status.isNotEmpty()) Text(status, color = Color(0xFF00E676))
+  }
+}
+
+
+@Composable
+fun Talk(chat: List<Pair<String, String>>, start: () -> Unit, stop: () -> Unit) {
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    NeonTitle {}
+    DuoPhoto(380.dp)
+    Text("● Listening...", color = Color(0xFF00E676), fontWeight = FontWeight.Bold)
+    Text(chat.lastOrNull()?.second?.take(160) ?: "\"Maya\" ya \"Jarvis\" bolo", textAlign = TextAlign.Center, color = Color.White)
+    MicButton(start)
+    OutlinedButton(stop, shape = RoundedCornerShape(50)) { Text("✕ Band karo") }
   }
 }
 

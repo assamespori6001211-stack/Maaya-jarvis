@@ -26,6 +26,7 @@ class Voice : Service() {
       .addAction(Notification.Action.Builder(null, "बंद करें", stop).build()).addAction(Notification.Action.Builder(null, "चुप", PendingIntent.getService(this, 3, Intent(this, Voice::class.java).setAction("hush"), PendingIntent.FLAG_IMMUTABLE)).build()).build())
     tts = TextToSpeech(this) { h.post(again) }
     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+      override fun onStart(id: String?) {}
       override fun onDone(id: String?) { until = System.currentTimeMillis() + 20000; h.post(again) }
       @Deprecated("") override fun onError(id: String?) { h.post(again) }
     })
