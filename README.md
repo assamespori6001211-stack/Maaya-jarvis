@@ -23,7 +23,11 @@ settings karna pad sakta hai (Accessibility ke liye).
 4. Settings > **Privacy & Security** me Accessibility chaloo karo
    (phone control ke liye), overlay permission aur Device Admin
    (screen off ke liye) do.
-5. Home par mic dabakar bolo: "YouTube kholo" ya "Maya, kaisi ho".
+5. Home par **🔴 Live Voice Chalu Karo** dabao. Phir bina mic dabaye
+   lagatar baat hogi: sunegi, sochegi, bolegi, phir apne aap sunegi.
+   Bolte time beech me bologe to ruk kar sunegi. Band karne ke liye
+   laal **Live Band Karo** button, notification me "बंद करें", ya bolo
+   "live band karo".
 
 Bina API key ke bhi basic command chalte hain: app kholo, Camera,
 Gallery. AI reply ke liye key chahiye, key galat ho to app saaf

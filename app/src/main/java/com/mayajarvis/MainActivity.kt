@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
   private val ask = registerForActivityResult(RequestMultiplePermissions()) {
     if (it[Manifest.permission.RECORD_AUDIO] == true)
-      startForegroundService(Intent(this, Voice::class.java).putExtra("talk", true))
+      startForegroundService(Intent(this, Voice::class.java).putExtra("live", true))
     else Voice.status.value = "Mic permission nahi mili. Settings > Apps > MAYA + JARVIS > Permissions me Microphone allow karo."
   }
   override fun onCreate(b: Bundle?) {
@@ -53,15 +53,19 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.safeDrawingPadding()) {
         Column(Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           val start = { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
-          val stop = { stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
+          val startLive = { tab = "Voice"; ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }
+          val stop = { Voice.live.value = false; Voice.phase.value = "Band hai"; Voice.status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."; stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
           BackHandler(tab in subScreens) { tab = "Settings" }
+          BackHandler(tab == "Voice") { tab = "Home" }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
           if (tab == "Home" || tab == "Chat") {
             Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
               colors = CardDefaults.cardColors(Color(0xFF140A2E))) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(phaseLabel(), color = phaseColor(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(Voice.status.value, color = Color.White)
+                if (Voice.live.value) OutlinedButton(stop) { Text("✕ Live Band Karo") }
                 if (keys.isEmpty()) {
                   Text("⚠️ API key nahi dali hai, isliye Maya reply nahi degi.", color = Color(0xFFFFD54F))
                   Button({ tab = "ApiKeys" }) { Text("Settings me API key dalo") }
@@ -72,8 +76,8 @@ class MainActivity : ComponentActivity() {
           if (tab == "Home") Home(chat, enter, { prompt ->
             tab = "Chat"
             thread { Brain.handle(applicationContext, s, Voice.persona.value, prompt); runOnUiThread { chat = s.list() } }
-          }, start)
-          if (tab == "Voice") Talk(chat, start, stop)
+          }, startLive)
+          if (tab == "Voice") Talk(chat, startLive, stop)
           if (tab == "Chat" || tab == "Voice") Row { listOf("MAYA", "JARVIS").forEach { n -> FilterChip(Voice.persona.value == n, { Voice.persona.value = n; s.p.edit().putString("persona", n).apply() }, { Text(n) }) } }
           if (tab == "Chat") {
           ChatHeader(Voice.persona.value) { tab = "Home" }
@@ -81,8 +85,8 @@ class MainActivity : ComponentActivity() {
           Waveform()
           ChatBox(s) { chat = s.list() }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("🎙️ Bolo") }
-            OutlinedButton({ stopService(Intent(this@MainActivity, Voice::class.java)) }) { Text("Band karo") }
+            Button(startLive) { Text("🔴 Live Voice") }
+            OutlinedButton(stop) { Text("Band karo") }
             TextButton({ chat = s.list() }) { Text("Refresh") }
           }
           }

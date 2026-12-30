@@ -26,6 +26,7 @@ SpeechRecognizer, PackageManager. Koi root, lock bypass ya panel nahi.
 - **Bhasha:** Hindi, English, Hinglish, Bhojpuri, Thethi, Maithili,
   Assamese — jis me bologe usi me jawab (Auto), ya Settings se fix karo.
   Jawab short, 1–3 line, Boss bolkar, dost jaisa.
+- **Live voice chat:** Home/Chat me 🔴 Live Voice ek baar dabao, phir Listening → Thinking → Speaking → Listening apne aap chalta rahe, baar-baar mic nahi dabana. Bolte time beech me bolne par (barge-in) ruk kar nayi baat sunti hai, apni awaaz ka echo ignore karti hai. Screen aur notification me phase saaf dikhta hai, notification se bhi band hota hai, bolkar "live band karo" bhi chalega. Network/mic error par saaf bolti hai, crash nahi.
 - **Voice:** "Maya" bolne par Maya (female pitch, friendly), "Jarvis"
   bolne par Jarvis (male pitch, professional). Mic dabakar bina naam
   bole bhi baat hoti hai. Background listening foreground service +

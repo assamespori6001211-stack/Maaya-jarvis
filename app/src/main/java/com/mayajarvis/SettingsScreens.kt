@@ -215,10 +215,10 @@ fun BackgroundScreen(s: Store, start: () -> Unit, stop: () -> Unit) {
   Section("BACKGROUND LISTENING") {
     Text(Voice.status.value, color = Color.White)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Button(start, Modifier.weight(1f)) { Text("🎙️ Sunna chalu karo") }
+      Button(start, Modifier.weight(1f)) { Text("🔴 Live Voice Chalu Karo") }
       OutlinedButton(stop, Modifier.weight(1f)) { Text("Band karo") }
     }
-    Text("Mic dabakar seedha bolo, ya \"Maya\" / \"Jarvis\" bolkar baat shuru karo.")
+    Text("Ek baar chalu karo, phir lagatar sunna-jawab-sunna chalega. Bolte time beech me bologe to ruk kar sunegi. Band karne ke liye Band karo dabao ya bolo \"live band karo\".")
     PrefToggles(s, listOf(
       "bargein" to "Beech me tokna (headphone behtar)",
       "noise" to "Noise reduction (Android 13+)",

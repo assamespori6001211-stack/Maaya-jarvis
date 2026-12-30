@@ -99,6 +99,24 @@ fun DuoPhoto(height: Dp) {
   }
 }
 
+fun phaseColor(): Color = when (Voice.phase.value) {
+  "Listening" -> Color(0xFF00E676)
+  "Thinking" -> Color(0xFFFFD54F)
+  "Speaking" -> Color(0xFF00E5FF)
+  "Error" -> Color(0xFFFF5252)
+  "Paused" -> Color(0xFFFFAB40)
+  else -> Color(0xFF9E9E9E)
+}
+
+fun phaseLabel(): String = when (Voice.phase.value) {
+  "Listening" -> "🔴 Live — Listening... sun rahi hoon"
+  "Thinking" -> "🤔 Thinking... soch rahi hoon"
+  "Speaking" -> "🔊 Speaking... bol rahi hoon"
+  "Paused" -> "⏸️ Paused — \"resume\" bolo"
+  "Error" -> "⚠️ Error — neeche dekho"
+  else -> "⚪ Live band hai"
+}
+
 @Composable
 fun MicButton(start: () -> Unit) {
   Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -106,10 +124,12 @@ fun MicButton(start: () -> Unit) {
       .background(Brush.radialGradient(listOf(Color(0xFF3A1280), Color(0xFF0A0618))))
       .border(3.dp, Brush.sweepGradient(listOf(Color(0xFFFF2D9B), Color(0xFF00E5FF), Color(0xFFFF2D9B))), CircleShape)
       .clickable { start() }, contentAlignment = Alignment.Center) {
-      Text("🎙️", style = MaterialTheme.typography.displaySmall)
+      Text(if (Voice.live.value) "🔴" else "🎙️", style = MaterialTheme.typography.displaySmall)
     }
-    OutlinedButton(start, shape = RoundedCornerShape(50)) { Text("Tap to Talk") }
-    Text("Tap to talk or say \"Maya\" / \"Jarvis\"", color = Color(0xFFCFC4FF), textAlign = TextAlign.Center)
+    OutlinedButton(start, shape = RoundedCornerShape(50)) {
+      Text(if (Voice.live.value) "🔴 Live chal raha hai" else "🔴 Live Voice Chalu Karo")
+    }
+    Text("Ek baar dabao, phir bina dabaye baat hoti rahegi", color = Color(0xFFCFC4FF), textAlign = TextAlign.Center)
   }
 }
 
@@ -126,8 +146,8 @@ fun Home(chat: List<Pair<String, String>>, go: (String) -> Unit, ask: (String) -
         Column {
           Row { Text("MAYA", color = Color(0xFFFF2D9B), fontWeight = FontWeight.Bold)
             Text(" + ", color = Color.White); Text("JARVIS", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold) }
-          Text("● Listening...", color = Color(0xFF00E676))
-          Text("Bolo Boss... main sun rahi hoon", color = Color.White)
+          Text(phaseLabel(), color = phaseColor(), fontWeight = FontWeight.Bold)
+          Text(Voice.status.value.take(120), color = Color.White, maxLines = 3)
         }
       }
     }
@@ -211,13 +231,32 @@ fun PhoneControl() {
 
 @Composable
 fun Talk(chat: List<Pair<String, String>>, start: () -> Unit, stop: () -> Unit) {
-  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
     NeonTitle {}
-    DuoPhoto(380.dp)
-    Text("● Listening...", color = Color(0xFF00E676), fontWeight = FontWeight.Bold)
-    Text(chat.lastOrNull()?.second?.take(160) ?: "\"Maya\" ya \"Jarvis\" bolo", textAlign = TextAlign.Center, color = Color.White)
-    MicButton(start)
-    OutlinedButton(stop, shape = RoundedCornerShape(50)) { Text("✕ Band karo") }
+    DuoPhoto(320.dp)
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+      border = BorderStroke(2.dp, phaseColor()),
+      colors = CardDefaults.cardColors(Color(0xFF0D0820))) {
+      Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(phaseLabel(), color = phaseColor(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Waveform()
+        if (Voice.heardText.value.isNotEmpty())
+          Text("Boss: ${Voice.heardText.value}", color = Color(0xFFCFC4FF), textAlign = TextAlign.Center)
+        Text(Voice.status.value.take(300), textAlign = TextAlign.Center, color = Color.White)
+        Text("Bolte time beech me bologe to ruk kar sunegi. Headphone me aur saaf chalega.",
+          color = Color(0xFFCFC4FF), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+      }
+    }
+    if (Voice.live.value) {
+      Button(stop, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C))) {
+        Text("✕ Live Band Karo", fontWeight = FontWeight.Bold)
+      }
+      Text("Back dabane par bhi live background me chalta rahega. Band karne ke liye upar wala button ya notification me \"बंद करें\" dabao, ya bolo \"live band karo\".",
+        color = Color(0xFFCFC4FF), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+    } else {
+      MicButton(start)
+    }
   }
 }
 
