@@ -89,8 +89,15 @@ class Ctl : AccessibilityService() {
   }
   private fun tapAt(tx: Float, ty: Float, then: (() -> Unit)? = null) =
     glideTo(tx, ty) { gesture(stroke(60)); then?.let { ah.postDelayed(it, 600) } }
+  private var marks: List<Rect> = emptyList()
   private fun click(label: String): String {
-    val n = rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.isVisibleToUser } ?: return "$label नहीं मिला"
+    // AI screen list ke #number se tap kare to wahi jagah pakki milti hai.
+    if (label.startsWith("#")) {
+      val r = label.removePrefix("#").trim().toIntOrNull()?.let { marks.getOrNull(it - 1) } ?: return "$label नहीं मिला"
+      tapAt(r.exactCenterX(), r.exactCenterY()); return "ठीक है"
+    }
+    val found = rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.filter { it.isVisibleToUser } ?: return "$label नहीं मिला"
+    val n = found.firstOrNull { it.isClickable } ?: found.firstOrNull() ?: return "$label नहीं मिला"
     val r = Rect(); n.getBoundsInScreen(r); tapAt(r.exactCenterX(), r.exactCenterY()); return "ठीक है"
   }
   // App me type: AI pehle text box par cursor le jaakar tap kare, phir likhe.
@@ -129,19 +136,27 @@ class Ctl : AccessibilityService() {
   fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
   // AI screen padhe: dikhai dene wala text/button naam. Password/OTP/payment screen par khaali.
   fun screenText(): String {
-    if (sensitiveScreen()) return ""
-    val out = LinkedHashSet<String>()
-    val stack = ArrayDeque<AccessibilityNodeInfo>(); rootInActiveWindow?.let { stack.add(it) }
+    if (sensitiveScreen()) { marks = emptyList(); return "" }
+    // Screen upar-se-neeche order me padho. Tap/type wali cheez ko #number do,
+    // taaki AI naam guess na kare, number se sahi jagah tap kare.
+    val out = mutableListOf<String>(); val found = mutableListOf<Rect>()
+    val queue = ArrayDeque<AccessibilityNodeInfo>(); rootInActiveWindow?.let { queue.add(it) }
     var seen = 0
-    while (stack.isNotEmpty() && seen < 500 && out.size < 80) {
-      val n = stack.removeLast(); seen++
+    while (queue.isNotEmpty() && seen < 600 && out.size < 90) {
+      val n = queue.removeFirst(); seen++
       if (n.isVisibleToUser && !n.isPassword) {
         val t = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").trim()
-        if (t.length in 1..80) out.add(if (n.isEditable) "[likhne ka box] $t" else t)
+        if (t.length in 1..80) {
+          if (n.isEditable || n.isClickable) {
+            val r = Rect(); n.getBoundsInScreen(r)
+            if (r.width() > 0 && r.height() > 0) { found.add(r); out.add("#${found.size} ${if (n.isEditable) "[likhne ka box]" else "[button]"} $t") }
+          } else if (t !in out) out.add(t)
+        }
       }
-      for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+      for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
     }
-    return out.joinToString(" | ").take(2500)
+    marks = found
+    return out.joinToString(" | ").take(3000)
   }
   fun card(t: String?) {
     // Floating dabba pakka band hai (Boss): kabhi banao hi mat.

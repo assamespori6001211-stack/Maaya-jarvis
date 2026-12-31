@@ -88,7 +88,7 @@ object Gemini {
     val old = q.split(" ").filter { it.length > 3 }.flatMap { s.list(it, 30).distinct() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(15).map { it.key }.joinToString("\n") { "${it.first}: ${it.second}" }.take(3000)
     val sys = (if (who == "MAYA") "Tum MAYA ho, Boss ki dost jaisi smart assistant." else "Tum JARVIS ho, Boss ka dost jaisa smart assistant.") +
       (when (val rl = s.p.getString("replylang", "auto").let { if (it == "auto") s.p.getString("detectedlang", "auto") else it }) { "hinglish" -> " Reply hamesha Roman Hinglish me do."; "hindi" -> " Reply hamesha Hindi me do."; "english" -> " Reply hamesha English me do."; "bhojpuri" -> " Reply hamesha Bhojpuri me do."; "thethi" -> " Reply hamesha Thethi me do."; "maithili" -> " Reply hamesha Maithili me do."; "assamese" -> " Reply hamesha Assamese me do."; else -> "" }) +
-      " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <label>, search <text>, type <text>, back, home, scroll up, scroll down, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
+      " Boss se waise hi baat karo jaise Sunny karta hai: short Roman Hindi/Hinglish, Boss bolkar, dost jaisa, seedha kaam ki baat, lamba lecture bilkul nahi. Pehle asli baat, phir jarurat ho to ek chhota next step. Zyada tar jawab 1-3 chhoti line. List tabhi jab kai cheezein batani hon. Boss jis bhasha me bole usi me jawab do (Hindi, Hinglish, English, Bhojpuri, Maithili, Assamese). Paisa kharch, delete ya bahar message jaisi baat ho to pehle saaf batao. Galti ho to seedha maan lo. Plain text, emoji kam. If the user asks for a phone action, reply with only up to 3 lines, each CMD: <command>, where command is one of: open <app>, click <#number or label>, search <text>, type <text>, back, home, recents, notifications, scroll up, scroll down, swipe left, swipe right, long press, enter, call <name>, sms <name> bolo <text>, whatsapp <name> bolo <text>. Screen list me #number wale button/box hain; tap ke liye click #number hi use karo taaki sahi jagah tap ho. Ek baar me sirf agla pakka step do, screen badalne ke baad tumse phir pucha jayega. Otherwise never claim you did anything on the phone. Related past chat:\n$old"
     fun part(t: String) = JSONArray().put(JSONObject().put("text", t))
     val turns = JSONArray()
     val hist = s.list(n = 12).toMutableList()
@@ -195,6 +195,12 @@ object Brain {
       android.os.Handler(ctx.mainLooper).post { try { t = Ctl.me?.screenText() ?: "" } finally { done.countDown() } }
       done.await(5, java.util.concurrent.TimeUnit.SECONDS); return t
     }
+    // Tap ke baad screen rukne do: do baar same screen dikhe tabhi agla step socho.
+    fun settledScreen(): String {
+      var prev = screen()
+      repeat(3) { Thread.sleep(800); val now = screen(); if (now == prev) return now; prev = now }
+      return prev
+    }
     val cmd = normalize(c)
     // Reel jaisa: AI pehle screen padhe, phir khud tap/type kare.
     val scr = screen()
@@ -202,24 +208,27 @@ object Brain {
     var a = try { local(cmd) ?: basic(ctx, cmd) ?: Gemini.ask(s, who, askQ) }
       catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
     if (a.trim().startsWith("CMD:")) a = if (!s.p.getBoolean("aicontrol", true)) "Gemini phone control Settings में बंद है" else {
-      val ok = Regex("^(back|home|scroll up|scroll down|(open|click|search|type|call|sms|whatsapp) .+)$")
+      val ok = Regex("^(back|home|recents|notifications|scroll up|scroll down|swipe left|swipe right|long press|enter|(open|click|search|type|call|sms|whatsapp) .+)$")
       var result = "यह काम नहीं हो पाया। Accessibility जाँचें"
       var plan = a
-      // Step-by-step: kaam karo, nayi screen padho, agla step khud socho. Max 4 round.
-      for (round in 0..3) {
+      val log = mutableListOf<String>()
+      // Agent loop: step karo, screen rukne do, nayi screen padho, result yaad rakh kar agla step khud socho.
+      for (round in 0..5) {
         var stop = false
-        for ((i, line) in plan.trim().lines().filter { it.trim().startsWith("CMD:") }.take(3).withIndex()) {
-          val step = line.trim().removePrefix("CMD:").trim().lowercase()
-          if (!ok.matches(step)) { stop = true; break }
-          if (i > 0 || round > 0) Thread.sleep(2000)
+        for ((i, line) in plan.trim().lines().filter { it.trim().startsWith("CMD:") }.take(2).withIndex()) {
+          val rawStep = line.trim().removePrefix("CMD:").trim()
+          // Sirf command word chhota karo; type/search ka text jaisa hai waisa rahe.
+          val step = rawStep.substringBefore(" ").lowercase() + rawStep.substringAfter(" ", "").let { if (it.isEmpty()) "" else " $it" }
+          if (!ok.matches(step.lowercase())) { stop = true; break }
+          if (i > 0 || round > 0) Thread.sleep(1500)
           result = local(step) ?: run { stop = true; result }
+          log.add("$step -> $result")
           if (stop || result.endsWith("?") || result.endsWith("हाँ या नहीं")) { stop = true; break }
         }
-        if (stop || round == 3) break
-        Thread.sleep(1500)
-        val now = screen()
+        if (stop || round == 5) break
+        val now = settledScreen()
         if (now.isBlank()) break
-        plan = try { Gemini.ask(s, who, "Boss ka kaam: $c\nAb tak ho gaya. Abhi screen par dikh raha hai: $now\nKaam pura ho gaya ho to sirf DONE likho. Bacha ho to agla step sirf CMD: line me do.") }
+        plan = try { Gemini.ask(s, who, "Boss ka kaam: $c\nAb tak ke step aur result:\n${log.joinToString("\n")}\nAbhi screen par dikh raha hai: $now\nKaam pura ho gaya ho to sirf DONE likho. Bacha ho to agla ek step sirf CMD: line me do, #number se tap karo. Jo step fail hua use waisa hi dobara mat do; dusra button, scroll ya back try karo. Password/OTP/payment par ruk jao.") }
           catch (e: Exception) { "DONE" }
         if (!plan.trim().startsWith("CMD:")) break
       }
