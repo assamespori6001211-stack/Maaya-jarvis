@@ -190,18 +190,38 @@ object Brain {
       android.os.Handler(ctx.mainLooper).post { try { r = Phone.run(ctx, x) ?: Ctl.me?.run(x) } finally { done.countDown() } }
       done.await(10, java.util.concurrent.TimeUnit.SECONDS); return r
     }
+    fun screen(): String {
+      var t = ""; val done = java.util.concurrent.CountDownLatch(1)
+      android.os.Handler(ctx.mainLooper).post { try { t = Ctl.me?.screenText() ?: "" } finally { done.countDown() } }
+      done.await(5, java.util.concurrent.TimeUnit.SECONDS); return t
+    }
     val cmd = normalize(c)
-    var a = try { local(cmd) ?: basic(ctx, cmd) ?: Gemini.ask(s, who, c) }
+    // Reel jaisa: AI pehle screen padhe, phir khud tap/type kare.
+    val scr = screen()
+    val askQ = if (scr.isBlank()) c else "$c\n[Abhi screen par dikh raha hai: $scr]\nPhone ka kaam ho to screen dekh kar sahi button/box chun kar CMD do."
+    var a = try { local(cmd) ?: basic(ctx, cmd) ?: Gemini.ask(s, who, askQ) }
       catch (e: Exception) { "Boss, reply me error aaya: ${e.message ?: e.javaClass.simpleName}" }
     if (a.trim().startsWith("CMD:")) a = if (!s.p.getBoolean("aicontrol", true)) "Gemini phone control Settings में बंद है" else {
       val ok = Regex("^(back|home|scroll up|scroll down|(open|click|search|type|call|sms|whatsapp) .+)$")
       var result = "यह काम नहीं हो पाया। Accessibility जाँचें"
-      for ((i, line) in a.trim().lines().filter { it.trim().startsWith("CMD:") }.take(3).withIndex()) {
-        val cmd = line.trim().removePrefix("CMD:").trim().lowercase()
-        if (!ok.matches(cmd)) break
-        if (i > 0) Thread.sleep(2000)
-        result = local(cmd) ?: break
-        if (result.endsWith("?") || result.endsWith("हाँ या नहीं")) break
+      var plan = a
+      // Step-by-step: kaam karo, nayi screen padho, agla step khud socho. Max 4 round.
+      for (round in 0..3) {
+        var stop = false
+        for ((i, line) in plan.trim().lines().filter { it.trim().startsWith("CMD:") }.take(3).withIndex()) {
+          val step = line.trim().removePrefix("CMD:").trim().lowercase()
+          if (!ok.matches(step)) { stop = true; break }
+          if (i > 0 || round > 0) Thread.sleep(2000)
+          result = local(step) ?: run { stop = true; result }
+          if (stop || result.endsWith("?") || result.endsWith("हाँ या नहीं")) { stop = true; break }
+        }
+        if (stop || round == 3) break
+        Thread.sleep(1500)
+        val now = screen()
+        if (now.isBlank()) break
+        plan = try { Gemini.ask(s, who, "Boss ka kaam: $c\nAb tak ho gaya. Abhi screen par dikh raha hai: $now\nKaam pura ho gaya ho to sirf DONE likho. Bacha ho to agla step sirf CMD: line me do.") }
+          catch (e: Exception) { "DONE" }
+        if (!plan.trim().startsWith("CMD:")) break
       }
       result
     }

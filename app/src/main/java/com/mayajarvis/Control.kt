@@ -129,6 +129,22 @@ class Ctl : AccessibilityService() {
   }
   fun lockScreen(): String { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); return "Screen off ho gayi" }
   fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
+  // AI screen padhe: dikhai dene wala text/button naam. Password/OTP/payment screen par khaali.
+  fun screenText(): String {
+    if (sensitiveScreen()) return ""
+    val out = LinkedHashSet<String>()
+    val stack = ArrayDeque<AccessibilityNodeInfo>(); rootInActiveWindow?.let { stack.add(it) }
+    var seen = 0
+    while (stack.isNotEmpty() && seen < 500 && out.size < 80) {
+      val n = stack.removeLast(); seen++
+      if (n.isVisibleToUser && !n.isPassword) {
+        val t = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").trim()
+        if (t.length in 1..80) out.add(if (n.isEditable) "[likhne ka box] $t" else t)
+      }
+      for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+    }
+    return out.joinToString(" | ").take(2500)
+  }
   fun card(t: String?) {
     if (t == null || !getSharedPreferences("s", 0).getBoolean("card", false)) { panel?.let { wm.removeView(it) }; panel = null; return }
     val text = "🎙️  MAYA + JARVIS   ⚙\n● $t"
