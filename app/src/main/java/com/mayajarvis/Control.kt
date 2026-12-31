@@ -53,32 +53,6 @@ class Ctl : AccessibilityService() {
     if (!p.getBoolean("cursor", true)) return
     val s = (p.getFloat("size", 32f) * resources.displayMetrics.density).toInt()
     arrow = object : View(this) {
-      // Boss ungli se pakad kar cursor ghuma sake: drag par arrow saath chale.
-      private var downX = 0f; private var downY = 0f
-      private var startX = 0f; private var startY = 0f
-      private var moved = false
-      override fun onTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-          MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = x; startY = y; moved = false }
-          MotionEvent.ACTION_MOVE -> {
-            val dx = e.rawX - downX; val dy = e.rawY - downY
-            if (kotlin.math.abs(dx) > 8f || kotlin.math.abs(dy) > 8f) moved = true
-            if (moved) {
-              val d = resources.displayMetrics
-              x = (startX + dx).coerceIn(1f, d.widthPixels - 1f)
-              y = (startY + dy).coerceIn(1f, d.heightPixels - 1f)
-              wm.updateViewLayout(this, lp(width))
-            }
-          }
-          MotionEvent.ACTION_UP -> if (!moved) {
-            // Bina ghumaye chhua to neeche wali jagah tap ho: arrow pal bhar chhupakar tap karo.
-            visibility = INVISIBLE
-            gesture(stroke(60))
-            ah.postDelayed({ visibility = VISIBLE }, 400)
-          }
-        }
-        return true
-      }
       override fun onDraw(c: Canvas) {
         val u = width / 100f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -92,8 +66,8 @@ class Ctl : AccessibilityService() {
     wm.addView(arrow, lp(s))
   }
   private fun lp(s: Int) = WindowManager.LayoutParams(s, s, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-    // FLAG_NOT_TOUCHABLE nahi: Boss ungli se cursor pakad kar ghuma sake.
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+    // Cursor Maya/Jarvis AI ke control me hai: ungli ke liye band, AI ka tap neeche app tak jaye.
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
     PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = (x - s * .32f).toInt(); it.y = (y - s * .28f).toInt() }
   private fun move(dx: Float, dy: Float) {
@@ -107,9 +81,42 @@ class Ctl : AccessibilityService() {
     dispatchGesture(GestureDescription.Builder().apply { s.forEach { addStroke(it) } }.build(), null, null)
   }
   private fun focused() = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+  // AI cursor ko screen par ghumate hue le jaye, Boss ko dikhe cursor kahan ja raha hai.
+  private fun glideTo(tx: Float, ty: Float, then: () -> Unit) {
+    val sx = x; val sy = y; val steps = 12
+    for (i in 1..steps) ah.postDelayed({
+      move(sx + (tx - sx) * i / steps - x, sy + (ty - sy) * i / steps - y)
+      if (i == steps) ah.postDelayed(then, 250)
+    }, i * 35L)
+  }
+  private fun tapAt(tx: Float, ty: Float, then: (() -> Unit)? = null) =
+    glideTo(tx, ty) { gesture(stroke(60)); then?.let { ah.postDelayed(it, 600) } }
   private fun click(label: String): String {
     val n = rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.isVisibleToUser } ?: return "$label नहीं मिला"
-    val r = Rect(); n.getBoundsInScreen(r); move(r.exactCenterX() - x, r.exactCenterY() - y); gesture(stroke(60)); return "ठीक है"
+    val r = Rect(); n.getBoundsInScreen(r); tapAt(r.exactCenterX(), r.exactCenterY()); return "ठीक है"
+  }
+  // App me type: AI pehle text box par cursor le jaakar tap kare, phir likhe.
+  private fun typeIn(t: String, enter: Boolean): String {
+    var box = focused()
+    if (box == null) {
+      val stack = ArrayDeque<AccessibilityNodeInfo>(); rootInActiveWindow?.let { stack.add(it) }
+      var seen = 0
+      while (stack.isNotEmpty() && seen < 400 && box == null) {
+        val n = stack.removeLast(); seen++
+        if (n.isEditable && n.isVisibleToUser) box = n
+        else for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+      }
+    }
+    val n = box ?: return "Screen par likhne wala box nahi mila"
+    fun write() {
+      val target = focused() ?: n
+      target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) })
+      if (enter && android.os.Build.VERSION.SDK_INT >= 30)
+        target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+    val r = Rect(); n.getBoundsInScreen(r)
+    if (focused() == null) tapAt(r.exactCenterX(), r.exactCenterY()) { write() } else glideTo(r.exactCenterX(), r.exactCenterY()) { write() }
+    return if (enter) "खोज रहा हूँ" else "लिख दिया"
   }
   private fun drag(dx: Float, dy: Float) {
     val a = GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 700, true)
@@ -210,17 +217,10 @@ class Ctl : AccessibilityService() {
       has("copy") -> focused()?.performAction(AccessibilityNodeInfo.ACTION_COPY) ?: return "पहले text box चुनें"
       has("paste") -> focused()?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: return "पहले text box चुनें"
       else -> {
-        after("type", "लिखो")?.let { t ->
-          val n = focused() ?: return "पहले text box पर tap करें"
-          n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) })
-          return "लिख दिया"
-        }
+        after("type", "लिखो")?.let { t -> return typeIn(t, false) }
         after("search", "खोजो")?.let { t ->
-          if (android.os.Build.VERSION.SDK_INT < 30) return "Android 10 पर: click Search, फिर type बोलें"
-          val n = focused() ?: return "पहले search box पर tap करें (click Search)"
-          n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) })
-          n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-          return "खोज रहा हूँ"
+          if (android.os.Build.VERSION.SDK_INT < 30) return "Android 10 par search nahi hoga"
+          return typeIn(t, true)
         }
         after("click", "press")?.let { t ->
           if (listOf("send", "pay", "delete", "भेज", "uninstall", "remove").any { it in t }) { risky = t; return "Screen पर preview देखें। $t दबाऊँ? हाँ या नहीं" }
@@ -228,9 +228,17 @@ class Ctl : AccessibilityService() {
         }
         val app = after("open") ?: if (c.endsWith(" खोलो")) c.removeSuffix(" खोलो") else return null
         val alias = mapOf("यूट्यूब" to "YouTube", "व्हाट्सएप" to "WhatsApp", "वॉट्सऐप" to "WhatsApp", "क्रोम" to "Chrome", "इंस्टाग्राम" to "Instagram", "कैमरा" to "Camera", "सेटिंग" to "Settings")[app] ?: app
+        val root = rootInActiveWindow
+        val icon = if (root?.packageName?.toString()?.contains("launcher") == true)
+          root.findAccessibilityNodeInfosByText(alias)?.firstOrNull { it.isVisibleToUser } else null
+        if (icon != null) {
+          val r = Rect(); icon.getBoundsInScreen(r); tapAt(r.exactCenterX(), r.exactCenterY())
+          return "Boss, $alias khul raha hai"
+        }
         val found = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
           .firstOrNull { it.loadLabel(packageManager).toString().equals(alias, true) } ?: return "$app नहीं मिला"
         startActivity(packageManager.getLaunchIntentForPackage(found.activityInfo.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Boss, $alias khul raha hai"
       }
     }
     return "ठीक है"
