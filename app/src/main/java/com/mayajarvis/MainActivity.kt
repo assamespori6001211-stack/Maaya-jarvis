@@ -51,6 +51,13 @@ class MainActivity : ComponentActivity() {
         var cursor by remember { mutableStateOf(s.p.getBoolean("cursor", true)) }
         var lang by remember { mutableStateOf(s.p.getString("lang", "hi-IN")!!) }
         var tab by remember { mutableStateOf(if (s.p.getBoolean("welcomed", false)) "Home" else "Welcome") }
+        // Live chal raha ho to screen band na ho — kuch bhi karo, screen pe chalta rahe.
+        // Live band karte hi screen apne aap normal timeout par aa jayegi.
+        LaunchedEffect(Voice.live.value) {
+          if (Voice.live.value)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         LaunchedEffect(Unit) {
           var n = 0
           while (true) {
@@ -64,12 +71,15 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.weight(1f).padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           val start = { startVoice() }
           val startLive = { tab = "Voice"; startVoice() }
-          val stop = { Voice.live.value = false; Voice.phase.value = "Band hai"; Voice.status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."; stopService(Intent(this@MainActivity, Voice::class.java)); Unit }
+          // Band karna service ko bolo, taaki wo yaad rakhe Boss ne band kiya hai
+          // aur apne aap dobara chalu na ho jaye
+          val stop = { Voice.live.value = false; Voice.phase.value = "Band hai"; Voice.status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."; startService(Intent(this@MainActivity, Voice::class.java).setAction("stop")); Unit }
           val enter = { t: String -> s.p.edit().putBoolean("welcomed", true).apply(); tab = t; chat = s.list() }
           BackHandler(tab in subScreens) { tab = "Settings" }
           BackHandler(tab == "Voice") { tab = "Home" }
           if (tab == "Welcome") Welcome({ enter("Settings") }) { enter("Home") }
-          if (tab == "Home" || tab == "Chat") {
+          // Live status har screen par dikhta rahe, Boss kuch bhi kare
+          if (tab != "Welcome" && tab != "Voice") {
             Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
               colors = CardDefaults.cardColors(Color(0xFF140A2E))) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

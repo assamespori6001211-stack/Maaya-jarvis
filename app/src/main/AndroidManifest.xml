@@ -23,11 +23,11 @@
   <package android:name="com.android.vending"/><package android:name="com.google.android.tts"/><package android:name="com.facebook.katana"/>
  </queries>
  <application android:label="MAYA + JARVIS" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
-  <activity android:name=".MainActivity" android:exported="true">
+  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
   <receiver android:name=".Boot" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
-  <service android:name=".Voice" android:exported="false" android:foregroundServiceType="microphone"/>
+  <service android:name=".Voice" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="false"/>
   <service android:name=".Ctl" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
    <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
    <meta-data android:name="android.accessibilityservice" android:resource="@xml/acc"/>

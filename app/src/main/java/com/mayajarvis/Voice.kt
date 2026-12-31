@@ -121,13 +121,18 @@ class Voice : Service() {
         Speaker.stop()
         speaking = false; afterSpeak = null; currentUtterance = ""
         if (liveMode) { show("Listening", "🔴 Live — sun rahi hoon, bolo Boss"); retry(400) }
-        return START_NOT_STICKY
+        return if (liveMode) START_STICKY else START_NOT_STICKY
       }
     }
-    if (i?.getBooleanExtra("live", false) == true || i?.getBooleanExtra("talk", false) == true) {
+    // Boss ne live chalu kiya tha aur system ne service band kar di, to
+    // dobara start par (intent khaali aata hai) live apne aap phir chalu ho.
+    // Sirf Boss ke "band karo" par hi rukega, kuch bhi kare screen pe chalta rahe.
+    val resume = i == null && s.p.getBoolean("liveon", false)
+    if (resume || i?.getBooleanExtra("live", false) == true || i?.getBooleanExtra("talk", false) == true) {
       // Mic ek baar dabao = live voice chat chalta rahe, naam bolna jaruri nahi
       liveMode = true
       live.value = true
+      s.p.edit().putBoolean("liveon", true).apply()
       paused = false
       errorStopped = false
       errorStreak = 0
@@ -139,12 +144,33 @@ class Voice : Service() {
       show("Listening", "🔴 Live — sun rahi hoon, bolo Boss")
       retry(300)
     }
-    return START_NOT_STICKY
+    // START_STICKY: system service band kare to Android use phir chalu karega
+    return if (liveMode) START_STICKY else START_NOT_STICKY
+  }
+
+  /** App recents se hataya jaye tab bhi live band na ho — 1 second me phir chalu */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (liveMode && s.p.getBoolean("liveon", false)) restartSoon()
+    super.onTaskRemoved(rootIntent)
+  }
+
+  private fun restartSoon() {
+    try {
+      val pi = PendingIntent.getForegroundService(
+        this, 9, Intent(this, Voice::class.java).putExtra("live", true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      val am = getSystemService(AlarmManager::class.java)
+      val at = SystemClock.elapsedRealtime() + 1000
+      if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+        am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+      else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+    } catch (e: Exception) {}
   }
 
   private fun stopLive() {
     liveMode = false
     live.value = false
+    s.p.edit().putBoolean("liveon", false).apply()
     phase.value = "Band hai"
     status.value = "Live voice band ho gaya. Mic dabakar phir chalu karo."
     Speaker.stop()
@@ -486,7 +512,10 @@ class Voice : Service() {
   }
 
   override fun onDestroy() {
-    Ctl.me?.card(null)
+    // Boss ne band nahi kiya, system ne band kiya hai — live phir chalu karo.
+    // Boss "band karo" bole to liveon false ho jata hai, tab dobara nahi chalega.
+    if (liveMode && !errorStopped && s.p.getBoolean("liveon", false)) restartSoon()
+    else Ctl.me?.card(null)
     wake?.let { if (it.isHeld) it.release() }
     stopMic()
     now.value = ""
