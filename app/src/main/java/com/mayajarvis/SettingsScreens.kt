@@ -225,8 +225,7 @@ fun BackgroundScreen(s: Store, start: () -> Unit, stop: () -> Unit) {
     PrefToggles(s, listOf(
       "bargein" to "Beech me tokna (headphone behtar)",
       "noise" to "Noise reduction (Android 13+)",
-      "autolang" to "Auto language pehchano (Android 14+)",
-      "card" to "Upar Listening card dikhao"))
+      "autolang" to "Auto language pehchano (Android 14+)"))
   }
   Section("BAND NA HO, ISKE LIYE") {
     OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))) }) {
@@ -275,8 +274,7 @@ fun HistoryMemoryScreen(s: Store, openHistory: () -> Unit, reload: () -> Unit) {
 @Composable
 fun ThemeScreen(s: Store, onTheme: (String) -> Unit) {
   ThemeNotifSection(s, onTheme)
-  Section("CARD AUR NOTIFICATION") {
-    PrefToggles(s, listOf("card" to "Upar Listening card dikhao"))
+  Section("THEME NOTE") {
     Text("Theme badalte hi turant lag jayega aur save bhi ho jayega.")
   }
 }
@@ -289,8 +287,7 @@ fun PrivacyScreen(s: Store, onTheme: (String) -> Unit, reload: () -> Unit) {
     PrefToggles(s, listOf(
       "secure" to "App ka screenshot roko (app dobara kholo)",
       "aicontrol" to "Gemini se phone control ki anumati",
-      "save" to "Chat history save karo",
-      "card" to "Upar Listening card dikhao"))
+      "save" to "Chat history save karo"))
   }
   Section("PERMISSION") {
     OutlinedButton({ ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {

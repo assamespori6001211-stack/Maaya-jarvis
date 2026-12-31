@@ -32,11 +32,9 @@ class Ctl : AccessibilityService() {
   private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
   override fun onServiceConnected() {
     me = this
-    // Boss ne floating "MAYA + JARVIS" dabba band karne ko bola hai:
-    // ek baar band karke save kar do. Baad me Settings se chalu karna ho to ho jayega.
-    val p = getSharedPreferences("s", 0)
-    if (!p.getBoolean("cardoff1", false))
-      p.edit().putBoolean("card", false).putBoolean("cardoff1", true).apply()
+    // Boss ne floating "MAYA + JARVIS" dabba pakka band karne ko bola hai:
+    // purana saved ON har baar band kar do, ek baar wala flag nahi.
+    getSharedPreferences("s", 0).edit().putBoolean("card", false).apply()
     panel?.let { wm.removeView(it) }; panel = null
     show()
   }
@@ -146,15 +144,12 @@ class Ctl : AccessibilityService() {
     return out.joinToString(" | ").take(2500)
   }
   fun card(t: String?) {
-    if (t == null || !getSharedPreferences("s", 0).getBoolean("card", false)) { panel?.let { wm.removeView(it) }; panel = null; return }
-    val text = "🎙️  MAYA + JARVIS   ⚙\n● $t"
-    panel?.let { it.text = text; return }
-    panel = TextView(this).apply {
-      this.text = text; setTextColor(Color.WHITE); textSize = 14f; maxLines = 3; setPadding(36, 24, 36, 24)
-      background = android.graphics.drawable.GradientDrawable().apply { setColor(0xE60D0B1F.toInt()); cornerRadius = 44f; setStroke(3, 0xFF9B5CFF.toInt()) }
-    }
-    wm.addView(panel, WindowManager.LayoutParams((resources.displayMetrics.widthPixels * .6f).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
-      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = 24; it.y = 24 })
+    // Floating dabba pakka band hai (Boss): kabhi banao hi mat.
+    // Purana dabba dikh raha ho to hatao, purana saved ON bhi band kar do —
+    // service reconnect ho ya na ho, agle status update par dabba gayab ho jayega.
+    panel?.let { try { wm.removeView(it) } catch (e: Exception) {} }; panel = null
+    val p = getSharedPreferences("s", 0)
+    if (p.getBoolean("card", false)) p.edit().putBoolean("card", false).apply()
   }
 
   private fun sensitiveScreen(): Boolean {

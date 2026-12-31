@@ -181,7 +181,7 @@ fun PrefToggles(s: Store, items: List<Pair<String, String>>) {
 @Composable
 fun PrivacyTogglesSection(s: Store) {
   Section("PRIVACY और BEHAVIOUR") {
-  listOf("card" to "Floating status card", "autosync" to "Live sync (password डालने के बाद)", "calls" to "Voice calls की अनुमति", "msgs" to "SMS/WhatsApp की अनुमति", "aicontrol" to "Gemini से phone control", "secure" to "Screenshot रोकें (app दोबारा खोलें)", "autolang" to "Auto language (Android 14+)", "bargein" to "बीच में टोकना (headphone बेहतर)", "save" to "Chat history save करें", "noise" to "Noise reduction (Android 13+)").forEach { (k, label) ->
+  listOf("autosync" to "Live sync (password डालने के बाद)", "calls" to "Voice calls की अनुमति", "msgs" to "SMS/WhatsApp की अनुमति", "aicontrol" to "Gemini से phone control", "secure" to "Screenshot रोकें (app दोबारा खोलें)", "autolang" to "Auto language (Android 14+)", "bargein" to "बीच में टोकना (headphone बेहतर)", "save" to "Chat history save करें", "noise" to "Noise reduction (Android 13+)").forEach { (k, label) ->
     var on by remember { mutableStateOf(s.p.getBoolean(k, k in listOf("save", "calls", "msgs", "aicontrol"))) }
     Row { Text(label, Modifier.weight(1f)); Switch(on, { on = it; s.p.edit().putBoolean(k, it).apply() }) }
   }
