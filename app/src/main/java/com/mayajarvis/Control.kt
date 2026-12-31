@@ -53,6 +53,32 @@ class Ctl : AccessibilityService() {
     if (!p.getBoolean("cursor", true)) return
     val s = (p.getFloat("size", 32f) * resources.displayMetrics.density).toInt()
     arrow = object : View(this) {
+      // Boss ungli se pakad kar cursor ghuma sake: drag par arrow saath chale.
+      private var downX = 0f; private var downY = 0f
+      private var startX = 0f; private var startY = 0f
+      private var moved = false
+      override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+          MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = x; startY = y; moved = false }
+          MotionEvent.ACTION_MOVE -> {
+            val dx = e.rawX - downX; val dy = e.rawY - downY
+            if (kotlin.math.abs(dx) > 8f || kotlin.math.abs(dy) > 8f) moved = true
+            if (moved) {
+              val d = resources.displayMetrics
+              x = (startX + dx).coerceIn(1f, d.widthPixels - 1f)
+              y = (startY + dy).coerceIn(1f, d.heightPixels - 1f)
+              wm.updateViewLayout(this, lp(width))
+            }
+          }
+          MotionEvent.ACTION_UP -> if (!moved) {
+            // Bina ghumaye chhua to neeche wali jagah tap ho: arrow pal bhar chhupakar tap karo.
+            visibility = INVISIBLE
+            gesture(stroke(60))
+            ah.postDelayed({ visibility = VISIBLE }, 400)
+          }
+        }
+        return true
+      }
       override fun onDraw(c: Canvas) {
         val u = width / 100f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -66,7 +92,8 @@ class Ctl : AccessibilityService() {
     wm.addView(arrow, lp(s))
   }
   private fun lp(s: Int) = WindowManager.LayoutParams(s, s, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+    // FLAG_NOT_TOUCHABLE nahi: Boss ungli se cursor pakad kar ghuma sake.
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
     PixelFormat.TRANSLUCENT).also { it.gravity = Gravity.TOP or Gravity.LEFT; it.x = (x - s * .32f).toInt(); it.y = (y - s * .28f).toInt() }
   private fun move(dx: Float, dy: Float) {
