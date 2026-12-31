@@ -30,10 +30,23 @@ class Ctl : AccessibilityService() {
     return if (on) "Autoclick chalu, arrow wali jagah tap hoga. Band karne ko bolo: autoclick band" else "Autoclick band"
   }
   private val wm get() = getSystemService(WINDOW_SERVICE) as WindowManager
-  override fun onServiceConnected() { me = this; show() }
+  override fun onServiceConnected() {
+    me = this
+    // Boss ne floating "MAYA + JARVIS" dabba band karne ko bola hai:
+    // ek baar band karke save kar do. Baad me Settings se chalu karna ho to ho jayega.
+    val p = getSharedPreferences("s", 0)
+    if (!p.getBoolean("cardoff1", false))
+      p.edit().putBoolean("card", false).putBoolean("cardoff1", true).apply()
+    panel?.let { wm.removeView(it) }; panel = null
+    show()
+  }
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
   override fun onInterrupt() {}
-  override fun onDestroy() { arrow?.let { wm.removeView(it) }; me = null; super.onDestroy() }
+  override fun onDestroy() {
+    arrow?.let { wm.removeView(it) }
+    panel?.let { wm.removeView(it) }; panel = null
+    me = null; super.onDestroy()
+  }
   fun show() {
     arrow?.let { wm.removeView(it) }; arrow = null
     val p = getSharedPreferences("s", 0)
@@ -83,7 +96,7 @@ class Ctl : AccessibilityService() {
   fun lockScreen(): String { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); return "Screen off ho gayi" }
   fun place(fx: Float, fy: Float) { val d = resources.displayMetrics; move(fx * d.widthPixels - x, fy * d.heightPixels - y) }
   fun card(t: String?) {
-    if (t == null || !getSharedPreferences("s", 0).getBoolean("card", true)) { panel?.let { wm.removeView(it) }; panel = null; return }
+    if (t == null || !getSharedPreferences("s", 0).getBoolean("card", false)) { panel?.let { wm.removeView(it) }; panel = null; return }
     val text = "🎙️  MAYA + JARVIS   ⚙\n● $t"
     panel?.let { it.text = text; return }
     panel = TextView(this).apply {
